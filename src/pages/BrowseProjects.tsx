@@ -25,12 +25,15 @@ export default function BrowseProjects() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    Promise.all([fetchAllProjects(), fetchStudents()])
+    // only classmates of the same ภาคเรียน
+    Promise.all([fetchAllProjects(), fetchStudents(profile?.term)])
       .then(([p, s]) => {
-        setProjects(p as ProjectRow[])
+        const ids = new Set((s as StudentRow[]).map((x) => x.id))
+        setProjects((p as ProjectRow[]).filter((x) => ids.has(x.student_id)))
         setStudents(s as StudentRow[])
       })
       .finally(() => setLoading(false))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   if (!profile) return null

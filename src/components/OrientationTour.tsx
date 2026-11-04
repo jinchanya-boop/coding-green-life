@@ -3,6 +3,7 @@ import { useStudent } from '../context/StudentContext'
 import { PLEDGES, habitsOf } from '../data/greenHabits'
 import { GPAS_STEPS, MISSIONS } from '../data/missions'
 import { CharacterAvatar } from './CharacterAvatar'
+import { Avatar, AVATARS } from './Avatar'
 import { burstConfetti } from '../lib/confetti'
 
 const RULES = [
@@ -14,7 +15,7 @@ const RULES = [
 ]
 
 export function OrientationTour({ onClose }: { onClose: () => void }) {
-  const { profile, savePledge, completeTutorial } = useStudent()
+  const { profile, savePledge, completeTutorial, setAvatar } = useStudent()
   const existing = habitsOf(profile).pledgeIds
   const [step, setStep] = useState(0)
   const [pledges, setPledges] = useState<string[]>(existing)
@@ -62,6 +63,26 @@ export function OrientationTour({ onClose }: { onClose: () => void }) {
               เธอคือ <b className="text-[var(--color-ink)]">Green Hero</b> ที่จะใช้ <b className="text-[var(--color-mint)]">Coding</b> ช่วยกอบกู้เมือง
               ผ่าน {MISSIONS.length} ภารกิจ — ยิ่งทำภารกิจและทำดีต่อโลกจริง ๆ เมืองก็ยิ่งสะอาดขึ้น!
             </p>
+            <div>
+              <p className="text-xs text-[var(--color-ink-dim)] mb-2">เลือกอวาตาร์ของเธอ</p>
+              <div className="flex justify-center gap-3">
+                {AVATARS.map((a) => {
+                  const on = profile?.avatar === a.id
+                  return (
+                    <button
+                      key={a.id}
+                      onClick={() => setAvatar(a.id)}
+                      aria-pressed={on}
+                      title={a.label}
+                      className="rounded-2xl p-1.5 transition-all"
+                      style={{ border: `2px solid ${on ? a.color : 'transparent'}`, background: on ? `${a.color}1A` : 'transparent' }}
+                    >
+                      <Avatar id={a.id} size={44} />
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
           </div>
         )}
 

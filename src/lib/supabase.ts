@@ -14,9 +14,32 @@ export const supabase: SupabaseClient | null = supabaseEnabled
 // fully playable offline (localStorage only) and gains multi-device / teacher
 // dashboard sync the moment a project URL + anon key are supplied via .env.
 
-export async function syncStudent(profile: StudentProfile) {
-  if (!supabase) return
-  await supabase.from('students').upsert({
+// ---------------------------------------------------------------------------
+// Sync status (shown to the student as "☁️ บันทึกแล้ว" / "⚠️ ออฟไลน์")
+// ---------------------------------------------------------------------------
+export type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline'
+let syncStatus: SyncStatus = 'idle'
+const listeners = new Set<(s: SyncStatus) => void>()
+function setSyncStatus(s: SyncStatus) {
+  syncStatus = s
+  listeners.forEach((l) => l(s))
+}
+export function getSyncStatus() {
+  return syncStatus
+}
+export function onSyncStatus(cb: (s: SyncStatus) => void) {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Student row (full state — safe to re-send at any time)
+// ---------------------------------------------------------------------------
+async function upsertStudentRow(profile: StudentProfile): Promise<boolean> {
+  if (!supabase) return true
+  const { error } = await supabase.from('students').upsert({
     id: profile.id,
     student_code: profile.studentCode,
     name: profile.name,
@@ -29,59 +52,290 @@ export async function syncStudent(profile: StudentProfile) {
     missions: profile.missions,
     pre_test: profile.preTest ?? null,
     post_test: profile.postTest ?? null,
-    updated_at: new Date().toISOString(),
+    updated_at: profile.updatedAt ?? new Date().toISOString(),
   })
+  if (error) console.warn('syncStudent failed:', error.message)
+  return !error
 }
 
-// Green Habits live in their own column (`green_habits`) and are written with a
-// separate UPDATE on purpose: if the teacher hasn't re-run schema.sql yet the
-// column won't exist, and this call fails quietly instead of breaking the main
-// student upsert above.
-let habitsColumnMissing = false
-export async function syncHabits(profile: StudentProfile) {
-  if (!supabase || habitsColumnMissing || !profile.habits) return
-  const { error } = await supabase.from('students').update({ green_habits: profile.habits }).eq('id', profile.id)
+// Columns added in later phases are written with a separate UPDATE on purpose:
+// if the teacher hasn't re-run schema.sql yet they won't exist, and this call
+// fails quietly instead of breaking the main student upsert above.
+let extrasColumnsMissing = false
+async function updateExtras(profile: StudentProfile): Promise<boolean> {
+  if (!supabase || extrasColumnsMissing) return true
+  const { error } = await supabase
+    .from('students')
+    .update({
+      green_habits: profile.habits ?? null,
+      coding_lab: profile.codingLab ?? null,
+      drafts: profile.drafts ?? null,
+      arcade: profile.arcade ?? null,
+    })
+    .eq('id', profile.id)
   if (error) {
-    if (/green_habits/.test(error.message)) habitsColumnMissing = true
-    console.warn('syncHabits skipped:', error.message)
+    if (/green_habits|coding_lab|drafts|arcade|column/i.test(error.message)) {
+      extrasColumnsMissing = true
+      console.warn('Extra progress columns missing — run supabase/schema.sql again:', error.message)
+      return true
+    }
+    console.warn('syncExtras failed:', error.message)
+    return false
+  }
+  return true
+}
+
+export async function syncStudent(profile: StudentProfile): Promise<boolean> {
+  if (!supabase) return true
+  setSyncStatus('saving')
+  try {
+    const ok = (await upsertStudentRow(profile)) && (await updateExtras(profile)) && (await flushOutbox())
+    setSyncStatus(ok ? 'saved' : 'offline')
+    return ok
+  } catch (e) {
+    console.warn('sync error', e)
+    setSyncStatus('offline')
+    return false
   }
 }
 
-export async function syncAttempt(studentId: string, attempt: MissionAttempt) {
-  if (!supabase) return
-  await supabase.from('mission_attempts').insert({
-    student_id: studentId,
-    mission_id: attempt.missionId,
-    attempt_number: attempt.attemptNumber,
-    score: attempt.score,
-    max_score: attempt.maxScore,
-    correct_count: attempt.correctCount,
-    wrong_count: attempt.wrongCount,
-    error_types: attempt.errorTypes,
-    time_seconds: attempt.timeSeconds,
-    completed_at: attempt.completedAt,
+// ---------------------------------------------------------------------------
+// Outbox: append-only rows (attempts, reflections). Kept in localStorage until
+// the server confirms, so a flaky classroom Wi-Fi never loses a mission result.
+// ---------------------------------------------------------------------------
+const OUTBOX_KEY = 'cgl_outbox_v1'
+interface OutboxItem {
+  table: 'mission_attempts' | 'reflections'
+  row: Record<string, unknown>
+}
+function readOutbox(): OutboxItem[] {
+  try {
+    return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '[]') as OutboxItem[]
+  } catch {
+    return []
+  }
+}
+function writeOutbox(items: OutboxItem[]) {
+  localStorage.setItem(OUTBOX_KEY, JSON.stringify(items))
+}
+export function pendingOutboxCount(studentId?: string) {
+  const items = readOutbox()
+  return studentId ? items.filter((i) => i.row.student_id === studentId).length : items.length
+}
+
+let flushing: Promise<boolean> | null = null
+export function flushOutbox(): Promise<boolean> {
+  if (!supabase) return Promise.resolve(true)
+  if (flushing) return flushing
+  flushing = (async () => {
+    let items = readOutbox()
+    while (items.length > 0) {
+      const item = items[0]
+      const { error } = await supabase!.from(item.table).insert(item.row)
+      if (error) {
+        // a row whose student no longer exists can never succeed — drop it
+        if (/foreign key|violates/i.test(error.message)) {
+          console.warn('dropping outbox row:', error.message)
+        } else {
+          return false
+        }
+      }
+      items = readOutbox().slice(1)
+      writeOutbox(items)
+    }
+    return true
+  })().finally(() => {
+    flushing = null
+  })
+  return flushing
+}
+
+function enqueue(item: OutboxItem) {
+  writeOutbox([...readOutbox(), item])
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    void flushOutbox().then((ok) => setSyncStatus(ok ? 'saved' : 'offline'))
   })
 }
 
-export async function syncReflection(studentId: string, reflection: Reflection) {
+export function syncAttempt(studentId: string, attempt: MissionAttempt) {
   if (!supabase) return
-  await supabase.from('reflections').insert({
-    student_id: studentId,
-    mission_id: reflection.missionId,
-    learned: reflection.learned,
-    problem: reflection.problem,
-    solution: reflection.solution,
-    mistake: reflection.mistake,
-    improve: reflection.improve,
-    real_life_use: reflection.realLifeUse,
-    created_at: reflection.createdAt,
+  enqueue({
+    table: 'mission_attempts',
+    row: {
+      student_id: studentId,
+      mission_id: attempt.missionId,
+      attempt_number: attempt.attemptNumber,
+      score: attempt.score,
+      max_score: attempt.maxScore,
+      correct_count: attempt.correctCount,
+      wrong_count: attempt.wrongCount,
+      error_types: attempt.errorTypes,
+      time_seconds: attempt.timeSeconds,
+      completed_at: attempt.completedAt,
+    },
   })
 }
 
-export async function fetchStudents() {
-  if (!supabase) return []
-  const { data, error } = await supabase.from('students').select('*').order('updated_at', { ascending: false })
+export function syncReflection(studentId: string, reflection: Reflection) {
+  if (!supabase) return
+  enqueue({
+    table: 'reflections',
+    row: {
+      student_id: studentId,
+      mission_id: reflection.missionId,
+      learned: reflection.learned,
+      problem: reflection.problem,
+      solution: reflection.solution,
+      mistake: reflection.mistake,
+      improve: reflection.improve,
+      real_life_use: reflection.realLifeUse,
+      created_at: reflection.createdAt,
+    },
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Student login (student number + teacher-assigned password) — see schema.sql
+// ---------------------------------------------------------------------------
+export type StudentRowFromServer = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export type LoginResult =
+  | { status: 'ok'; studentNo: string; student: StudentRowFromServer }
+  | { status: 'invalid' }
+  | { status: 'locked'; until: string }
+  | { status: 'archived'; term: string; current: string }
+  | { status: 'offline' }
+  | { status: 'not_setup' }
+
+export async function studentLogin(studentNo: string, password: string): Promise<LoginResult> {
+  if (!supabase) return { status: 'offline' }
+  try {
+    const { data, error } = await supabase.rpc('student_login', { p_student_no: studentNo.trim(), p_password: password })
+    if (error) {
+      if (/student_login|function/i.test(error.message)) return { status: 'not_setup' }
+      return { status: 'offline' }
+    }
+    const d = data as { status: string; student_no?: string; student?: StudentRowFromServer; until?: string; term?: string; current?: string }
+    if (d.status === 'ok' && d.student) return { status: 'ok', studentNo: d.student_no ?? studentNo, student: d.student }
+    if (d.status === 'locked') return { status: 'locked', until: d.until ?? '' }
+    if (d.status === 'archived') return { status: 'archived', term: d.term ?? '', current: d.current ?? '' }
+    return { status: 'invalid' }
+  } catch {
+    return { status: 'offline' }
+  }
+}
+
+export async function fetchStudentById(id: string): Promise<StudentRowFromServer | null> {
+  if (!supabase) return null
+  const { data, error } = await supabase.from('students').select('*').eq('id', id).maybeSingle()
   if (error) throw error
+  return data
+}
+
+export async function fetchStudentHistory(studentId: string) {
+  if (!supabase) return { attempts: [], reflections: [] }
+  const [a, r] = await Promise.all([
+    supabase.from('mission_attempts').select('*').eq('student_id', studentId).order('completed_at', { ascending: true }),
+    supabase.from('reflections').select('*').eq('student_id', studentId).order('created_at', { ascending: true }),
+  ])
+  if (a.error) throw a.error
+  if (r.error) throw r.error
+  return { attempts: a.data ?? [], reflections: r.data ?? [] }
+}
+
+// ---------------------------------------------------------------------------
+// Teacher account management (all calls verify the teacher PIN server-side)
+// ---------------------------------------------------------------------------
+function rpcError(e: { message: string }): Error {
+  const m = e.message
+  if (m.includes('TEACHER_PIN_INVALID')) return new Error('PIN ไม่ถูกต้อง')
+  if (m.includes('TEACHER_PIN_NOT_SET')) return new Error('ยังไม่ได้ตั้ง PIN ครู')
+  if (m.includes('PIN_TOO_SHORT')) return new Error('PIN ต้องมีอย่างน้อย 4 ตัว')
+  if (m.includes('PASSWORD_TOO_SHORT')) return new Error('รหัสผ่านต้องมีอย่างน้อย 4 ตัว')
+  if (m.includes('ACCOUNT_NOT_FOUND')) return new Error('ไม่พบบัญชีนี้ในภาคเรียนปัจจุบัน')
+  if (m.includes('TERM_INVALID')) return new Error('รูปแบบภาคเรียนไม่ถูกต้อง ใช้แบบ 2/2569')
+  if (m.includes('TERM_NOT_SET')) return new Error('ยังไม่ได้ตั้งภาคเรียนปัจจุบัน')
+  if (/function|does not exist/i.test(m)) return new Error('ยังไม่ได้รัน supabase/schema.sql เวอร์ชันล่าสุด')
+  return new Error(m)
+}
+
+export async function teacherPinStatus(): Promise<boolean> {
+  if (!supabase) return false
+  const { data, error } = await supabase.rpc('teacher_pin_status')
+  if (error) throw rpcError(error)
+  return Boolean(data)
+}
+export async function teacherSetPin(oldPin: string | null, newPin: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_set_pin', { p_old_pin: oldPin, p_new_pin: newPin })
+  if (error) throw rpcError(error)
+}
+export async function teacherVerifyPin(pin: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_verify_pin', { p_pin: pin })
+  if (error) throw rpcError(error)
+}
+
+export interface AccountInput {
+  student_no: string
+  name: string
+  class_name: string
+  password: string
+}
+export interface AccountUpsertResult {
+  out_student_no: string
+  out_name: string
+  out_class_name: string
+  out_status: 'created' | 'linked' | 'updated' | 'error_missing_fields' | 'error_password'
+}
+export async function teacherUpsertAccounts(pin: string, rows: AccountInput[]): Promise<AccountUpsertResult[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.rpc('teacher_upsert_accounts', { p_pin: pin, p_rows: rows })
+  if (error) throw rpcError(error)
+  return (data ?? []) as AccountUpsertResult[]
+}
+
+export interface AccountRow {
+  term: string
+  student_no: string
+  student_id: string
+  name: string
+  class_name: string
+  last_login_at: string | null
+  locked: boolean
+  created_at: string
+}
+export async function teacherListAccounts(pin: string, term?: string | null): Promise<AccountRow[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.rpc('teacher_list_accounts', { p_pin: pin, p_term: term ?? null })
+  if (error) throw rpcError(error)
+  return (data ?? []) as AccountRow[]
+}
+export async function teacherResetPassword(pin: string, studentNo: string, password: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_reset_password', { p_pin: pin, p_student_no: studentNo, p_password: password })
+  if (error) throw rpcError(error)
+}
+export async function teacherDeleteAccount(pin: string, studentNo: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_delete_account', { p_pin: pin, p_student_no: studentNo })
+  if (error) throw rpcError(error)
+}
+
+/** All students, or only those of one ภาคเรียน (e.g. '2/2569'). */
+export async function fetchStudents(term?: string | null) {
+  if (!supabase) return []
+  let query = supabase.from('students').select('*').order('updated_at', { ascending: false })
+  if (term) query = query.eq('term', term)
+  const { data, error } = await query
+  if (error) {
+    // schema.sql not re-run yet (no `term` column) → behave like before
+    if (term && /term/i.test(error.message)) return fetchStudents(null)
+    throw error
+  }
   return data ?? []
 }
 
@@ -243,4 +497,30 @@ export async function fetchStudentByCode(code: string) {
   } catch (e) {
     return null
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Academic terms (ภาคเรียน/ปีการศึกษา)
+// ---------------------------------------------------------------------------
+export interface TermRow {
+  term: string
+  is_current: boolean
+  students: number
+  accounts: number
+}
+/** Returns [] if schema.sql hasn't been re-run yet (terms not available). */
+export async function teacherListTerms(pin: string): Promise<TermRow[]> {
+  if (!supabase) return []
+  const { data, error } = await supabase.rpc('teacher_list_terms', { p_pin: pin })
+  if (error) {
+    if (/teacher_list_terms|function/i.test(error.message)) return []
+    throw rpcError(error)
+  }
+  return (data ?? []) as TermRow[]
+}
+export async function teacherSetCurrentTerm(pin: string, term: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_set_current_term', { p_pin: pin, p_term: term })
+  if (error) throw rpcError(error)
 }

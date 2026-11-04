@@ -29,7 +29,7 @@ function download(filename: string, rows: (string | number)[][]) {
  * environmental responsibility — collected from the students' own Green Habits.
  * Complements (doesn't replace) the teacher's Rubric scores.
  */
-export function HabitsClassSummary({ students }: { students: Row[] }) {
+export function HabitsClassSummary({ students, fileTag = '' }: { students: Row[]; fileTag?: string }) {
   const withData = students.filter((s) => s.green_habits)
   const n = students.length
 
@@ -61,7 +61,7 @@ export function HabitsClassSummary({ students }: { students: Row[] }) {
   const topActions = [...byAction.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
 
   const exportCsv = () => {
-    download('cgl_green_habits.csv', [
+    download(`cgl_green_habits${fileTag}.csv`, [
       ['student_code', 'name', 'class_name', 'pledged', 'pledges', 'check_in_days', 'current_streak', 'best_streak', 'eco_actions', 'eco_reduce', 'eco_reuse', 'eco_recycle', 'eco_energy'],
       ...students.map((s) => {
         const hh = h(s)
@@ -93,7 +93,7 @@ export function HabitsClassSummary({ students }: { students: Row[] }) {
         rows.push([s.student_code, s.name, a.date, def?.text ?? a.actionId, def ? ECO_CATEGORY_LABEL[def.category].label : '', a.note])
       }
     }
-    download('cgl_eco_actions_log.csv', rows)
+    download(`cgl_eco_actions_log${fileTag}.csv`, rows)
   }
 
   return (
@@ -117,7 +117,7 @@ export function HabitsClassSummary({ students }: { students: Row[] }) {
 
       {withData.length === 0 ? (
         <p className="text-sm text-[var(--color-ink-dim)]">
-          ยังไม่มีข้อมูล — ถ้านักเรียนเริ่มใช้งานแล้วแต่ยังไม่ขึ้น ให้รัน <code className="text-[var(--color-mint)]">supabase/schema.sql</code> อีกครั้ง (เพิ่มคอลัมน์ green_habits)
+          ยังไม่มีข้อมูลในภาคเรียนนี้ — ข้อมูลจะขึ้นเมื่อนักเรียนเริ่มเช็กอิน/ทำภารกิจรักษ์โลก (ถ้านักเรียนใช้งานแล้วแต่ยังไม่ขึ้น ให้รัน <code className="text-[var(--color-mint)]">supabase/schema.sql</code> อีกครั้ง)
         </p>
       ) : (
         <>

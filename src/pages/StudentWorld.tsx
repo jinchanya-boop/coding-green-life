@@ -12,6 +12,8 @@ import { DisciplineBadges } from '../components/DisciplineBadges'
 import { OrientationTour } from '../components/OrientationTour'
 import { GPAS_STEPS, MISSIONS, xpToNextLevel } from '../data/missions'
 import { checkInStreak, cityHealth, habitsOf } from '../data/greenHabits'
+import { supabaseEnabled } from '../lib/supabase'
+import { SyncBadge } from '../components/SyncBadge'
 
 function Tile({ icon, title, text, color, onClick }: { icon: string; title: string; text: string; color: string; onClick: () => void }) {
   return (
@@ -26,7 +28,7 @@ function Tile({ icon, title, text, color, onClick }: { icon: string; title: stri
 }
 
 export default function StudentWorld() {
-  const { profile, heroLevelName } = useStudent()
+  const { profile, heroLevelName, logout } = useStudent()
   const navigate = useNavigate()
   const [tourOpen, setTourOpen] = useState(() => !habitsOf(profile).tutorialDone)
 
@@ -39,12 +41,22 @@ export default function StudentWorld() {
   const health = cityHealth(profile, MISSIONS.length)
   const xpPct = nextLevel.next ? Math.min(100, nextLevel.pct) : 100
 
-  const logout = () => {
-    if (window.confirm('ออกจากระบบ? (ข้อมูลของคุณจะยังถูกบันทึกไว้ในเครื่องนี้)')) {
-      localStorage.removeItem('cgl_active_student_id')
-      window.location.href = '#/'
-      window.location.reload()
+  const handleLogout = async () => {
+    const msg = supabaseEnabled
+      ? 'ออกจากระบบ? ความคืบหน้าบันทึกออนไลน์แล้ว เข้าสู่ระบบเครื่องไหนก็เล่นต่อได้'
+      : 'ออกจากระบบ? (โหมดทดลอง: ข้อมูลอยู่ในเครื่องนี้เท่านั้น)'
+    if (!window.confirm(msg)) return
+    const res = await logout()
+    if (res === 'unsynced') {
+      const really = window.confirm(
+        '⚠️ ตอนนี้เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ความคืบหน้าล่าสุดยังไม่ถูกบันทึกออนไลน์\n\n' +
+          'แนะนำให้กด "ยกเลิก" แล้วรอให้เน็ตกลับมาก่อน\n' +
+          'ถ้าออกตอนนี้ ความคืบหน้าล่าสุดอาจหาย — ต้องการออกจริงหรือไม่?'
+      )
+      if (!really) return
+      await logout(true)
     }
+    navigate('/', { replace: true })
   }
 
   return (
@@ -65,7 +77,10 @@ export default function StudentWorld() {
               <h1 className="font-display font-semibold truncate">{profile.name}</h1>
               <span className="text-xs text-[var(--color-ink-dim)] shrink-0">{profile.className}</span>
             </div>
-            <p className="text-[11px] font-medium tracking-wide text-gradient">{heroLevelName}</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] font-medium tracking-wide text-gradient">{heroLevelName}</p>
+              <SyncBadge />
+            </div>
           </div>
           <div className="hidden sm:flex items-center gap-2">
             <span className="chip chip-gold" title="วันเรียนต่อเนื่อง">
@@ -87,7 +102,7 @@ export default function StudentWorld() {
           </button>
           <button
             title="เปลี่ยนผู้เล่น / ออกจากระบบ"
-            onClick={logout}
+            onClick={handleLogout}
             className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0 hover:opacity-80 transition-opacity"
             style={{ background: 'rgba(255,100,100,0.12)', border: '1px solid var(--color-coral)' }}
           >
@@ -201,6 +216,13 @@ export default function StudentWorld() {
         <section className="mb-8">
           <h2 className="font-display text-xl font-semibold mb-3">สร้างสรรค์ & แบ่งปัน</h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <Tile
+              icon="🕹️"
+              title="Green Arcade"
+              text={`เกมพักสมอง 3 เกม · มีตั๋ว ${profile.arcade?.tickets ?? 0} ใบ`}
+              color="#38BDF8"
+              onClick={() => navigate('/arcade')}
+            />
             <Tile icon="🎨" title="Creator Studio" text="สร้างผลงานอิสระ ให้เพื่อน Feedback" color="#F4B942" onClick={() => navigate('/studio')} />
             <Tile icon="👀" title="ผลงานเพื่อน" text="ดูและให้ดาว 6 ด้านอย่างสร้างสรรค์" color="#7DD3FC" onClick={() => navigate('/studio/browse')} />
             <Tile icon="👥" title="เพื่อนไปถึงไหนแล้ว" text="เรียงตามชื่อ ไม่ใช่อันดับคะแนน" color="#9FB8AE" onClick={() => navigate('/progress')} />

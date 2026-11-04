@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MissionShell } from '../components/MissionShell'
 import { Mascot } from '../components/Mascot'
@@ -24,23 +24,28 @@ interface Draft {
   answers: CreatorAnswers
   savedAt: string
 }
-const draftKey = (studentId: string) => `cgl_m7_draft_${studentId}`
-function loadDraft(studentId: string | undefined): Draft | null {
-  if (!studentId) return null
-  try {
-    const raw = localStorage.getItem(draftKey(studentId))
-    if (!raw) return null
-    const d = JSON.parse(raw) as Draft
-    return { ...d, answers: { ...EMPTY_ANSWERS, ...d.answers } }
-  } catch {
-    return null
+// Draft lives in profile.drafts.m7 so it syncs to the server and follows the
+// student to any computer. (Older drafts kept only in localStorage are migrated.)
+const DRAFT_KEY = 'm7'
+const legacyDraftKey = (studentId: string) => `cgl_m7_draft_${studentId}`
+function loadDraft(drafts: Record<string, unknown> | undefined, studentId: string | undefined): Draft | null {
+  let d = drafts?.[DRAFT_KEY] as Draft | undefined
+  if (!d && studentId) {
+    try {
+      const raw = localStorage.getItem(legacyDraftKey(studentId))
+      if (raw) d = JSON.parse(raw) as Draft
+    } catch {
+      /* ignore */
+    }
   }
+  if (!d || typeof d.stepIndex !== 'number') return null
+  return { ...d, answers: { ...EMPTY_ANSWERS, ...(d.answers ?? {}) } }
 }
 
 export default function Mission7GameCreator() {
   const navigate = useNavigate()
-  const { recordMissionResult, profile } = useStudent()
-  const [draft] = useState(() => loadDraft(profile?.id))
+  const { recordMissionResult, profile, saveDraft } = useStudent()
+  const [draft] = useState(() => loadDraft(profile?.drafts, profile?.id))
   const [started, setStarted] = useState(false)
   const [stepIndex, setStepIndex] = useState(0)
   const [answers, setAnswers] = useState<CreatorAnswers>(EMPTY_ANSWERS)
@@ -48,12 +53,23 @@ export default function Mission7GameCreator() {
   const [done, setDone] = useState(false)
   const [chapterBreak, setChapterBreak] = useState<number | null>(null)
 
-  // autosave on every change once the student has started
+  // Autosave (debounced so typing doesn't hit the server on every key).
+  // saveDraft changes `profile`, so it must NOT be a dependency here.
+  const saveDraftRef = useRef(saveDraft)
+  saveDraftRef.current = saveDraft
   useEffect(() => {
-    if (!started || done || !profile) return
-    const d: Draft = { stepIndex, answers, savedAt: new Date().toISOString() }
-    localStorage.setItem(draftKey(profile.id), JSON.stringify(d))
-  }, [started, done, stepIndex, answers, profile])
+    if (!started || done) return
+    const t = setTimeout(() => {
+      const d: Draft = { stepIndex, answers, savedAt: new Date().toISOString() }
+      saveDraftRef.current(DRAFT_KEY, d)
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [started, done, stepIndex, answers])
+
+  const clearDraft = () => {
+    saveDraft(DRAFT_KEY, null)
+    if (profile) localStorage.removeItem(legacyDraftKey(profile.id))
+  }
 
   const resumeDraft = () => {
     if (!draft) return
@@ -62,7 +78,7 @@ export default function Mission7GameCreator() {
     setStarted(true)
   }
   const startFresh = () => {
-    if (profile) localStorage.removeItem(draftKey(profile.id))
+    clearDraft()
     setAnswers(EMPTY_ANSWERS)
     setStepIndex(0)
     setStarted(true)
@@ -133,7 +149,7 @@ export default function Mission7GameCreator() {
           realLifeUse: answers.goal,
         }
       )
-      if (profile) localStorage.removeItem(draftKey(profile.id))
+      clearDraft()
       setDone(true)
     } else {
       const cur = chapterOf(stepIndex)

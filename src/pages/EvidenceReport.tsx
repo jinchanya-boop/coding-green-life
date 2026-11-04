@@ -4,6 +4,7 @@ import { supabaseEnabled, fetchStudents, fetchAttempts } from '../lib/supabase'
 import { MISSIONS } from '../data/missions'
 import { SKILL_LABEL } from '../data/assessmentContent'
 import type { AssessmentSkill } from '../types'
+import { useTeacher } from '../components/TeacherGate'
 
 interface StudentRow {
   id: string
@@ -15,6 +16,7 @@ interface StudentRow {
 }
 
 interface AttemptRow {
+  student_id: string
   mission_id: string
   error_types: string[]
 }
@@ -29,6 +31,8 @@ const PROBLEM_STATEMENTS = [
 
 export default function EvidenceReport() {
   const navigate = useNavigate()
+  const teacher = useTeacher()
+  const viewTerm = teacher?.viewTerm ?? null
   const [students, setStudents] = useState<StudentRow[]>([])
   const [attempts, setAttempts] = useState<AttemptRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -38,13 +42,15 @@ export default function EvidenceReport() {
       setLoading(false)
       return
     }
-    Promise.all([fetchStudents(), fetchAttempts()])
+    setLoading(true)
+    Promise.all([fetchStudents(viewTerm), fetchAttempts()])
       .then(([s, a]) => {
+        const ids = new Set((s as StudentRow[]).map((x) => x.id))
         setStudents(s as StudentRow[])
-        setAttempts(a as AttemptRow[])
+        setAttempts((a as AttemptRow[]).filter((x) => ids.has(x.student_id)))
       })
       .finally(() => setLoading(false))
-  }, [])
+  }, [viewTerm])
 
   if (!supabaseEnabled) {
     return <p className="p-6 text-[var(--color-ink-dim)]">ต้องเชื่อมต่อ Supabase ก่อน</p>
@@ -90,6 +96,19 @@ export default function EvidenceReport() {
         <button onClick={() => navigate('/teacher')} className="text-sm text-gray-600">
           ← กลับ Teacher Dashboard
         </button>
+        {teacher && teacher.terms.length > 0 && (
+          <label className="text-sm text-gray-600 flex items-center gap-2">
+            ภาคเรียน
+            <select value={viewTerm ?? ''} onChange={(e) => teacher.setViewTerm(e.target.value)} className="border rounded-md px-2 py-1 bg-white text-gray-800">
+              {teacher.terms.map((t) => (
+                <option key={t.term} value={t.term}>
+                  {t.term}
+                  {t.is_current ? ' (ปัจจุบัน)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button onClick={() => window.print()} className="rounded-lg px-4 py-2 text-sm font-medium bg-emerald-600 text-white">
           🖨️ พิมพ์ / บันทึกเป็น PDF
         </button>
@@ -99,7 +118,9 @@ export default function EvidenceReport() {
         <div className="text-center border-b pb-6">
           <p className="text-sm text-emerald-700 font-medium">EVIDENCE OF LEARNING</p>
           <h1 className="text-2xl font-bold mt-1">Coding for Green Life</h1>
-          <p className="text-sm text-gray-500 mt-1">รายงานหลักฐานการเรียนรู้ — ระดับชั้นมัธยมศึกษาปีที่ 2</p>
+          <p className="text-sm text-gray-500 mt-1">
+            รายงานหลักฐานการเรียนรู้ — ระดับชั้นมัธยมศึกษาปีที่ 2{viewTerm ? ` · ภาคเรียนที่ ${viewTerm.replace('/', ' ปีการศึกษา ')}` : ''}
+          </p>
           <p className="text-xs text-gray-400 mt-1">พิมพ์เมื่อ {new Date().toLocaleDateString('th-TH', { year: 'numeric', month: 'long', day: 'numeric' })}</p>
         </div>
 

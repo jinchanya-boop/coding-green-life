@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar'
 import { supabaseEnabled, fetchStudents } from '../lib/supabase'
 import { MISSIONS, getHeroLevel } from '../data/missions'
 import type { AvatarId } from '../types'
+import { useStudent } from '../context/StudentContext'
 
 interface StudentRow {
   id: string
@@ -47,13 +48,15 @@ function getLocalData() {
 }
 export default function ClassProgress() {
   const navigate = useNavigate()
+  const { profile } = useStudent()
+  const term = profile?.term
   const [students, setStudents] = useState<StudentRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     setLoading(true)
-    fetchStudents()
+    fetchStudents(term)
       .then((s) => setStudents(s as StudentRow[]))
       .catch((e) => {
         const local = getLocalData();

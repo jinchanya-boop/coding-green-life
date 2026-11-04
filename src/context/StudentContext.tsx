@@ -1,16 +1,48 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AvatarId, Badge, LabLevelState, MissionAttempt, Reflection, StudentProfile, AssessmentSkill, GreenHabits } from '../types'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type {
+  ArcadeState,
+  AvatarId,
+  Badge,
+  LabLevelState,
+  MissionAttempt,
+  Reflection,
+  StudentProfile,
+  AssessmentSkill,
+  GreenHabits,
+} from '../types'
 import { MISSIONS, getHeroLevel } from '../data/missions'
-import { syncStudent, syncHabits, fetchStudentByName, fetchStudentByCode, supabaseEnabled, syncAttempt, syncReflection } from '../lib/supabase';
+import {
+  syncStudent,
+  supabaseEnabled,
+  syncAttempt,
+  syncReflection,
+  studentLogin,
+  fetchStudentById,
+  fetchStudentHistory,
+  type LoginResult,
+  type StudentRowFromServer,
+} from '../lib/supabase'
 import { CHECK_IN_ENERGY, ECO_ACTION_ENERGY, didEcoActionToday, habitsOf, todayKey } from '../data/greenHabits'
 import { LAB_LEVELS } from '../data/codingLab'
-import { loadActiveProfile, newId, saveProfile } from '../lib/storage'
+import { clearActiveProfile, loadActiveProfile, newId, saveProfile } from '../lib/storage'
 
+export const ARCADE_START_TICKETS = 3
+export const TICKET_REWARDS = {
+  checkIn: 1,
+  ecoAction: 1,
+  missionPass: 2,
+  labPass: 1,
+}
+
+export type LoginOutcome = LoginResult['status']
 
 interface StudentContextValue {
   profile: StudentProfile | null
+  /** Offline/demo mode only (no Supabase configured) */
   createProfile: (name: string, className: string, avatar: AvatarId) => Promise<void>
-  loginWithCode: (code: string) => Promise<boolean>
+  loginWithPassword: (studentNo: string, password: string) => Promise<{ status: LoginOutcome; until?: string; term?: string; current?: string }>
+  /** Returns 'unsynced' (and stays logged in) if the latest progress could not be saved, unless force=true */
+  logout: (force?: boolean) => Promise<'ok' | 'unsynced'>
   recordMissionResult: (
     missionId: string,
     result: { score: number; maxScore: number; correctCount: number; wrongCount: number; errorTypes: string[]; timeSeconds: number },
@@ -22,6 +54,10 @@ interface StudentContextValue {
   logEcoAction: (actionId: string, note: string) => boolean
   savePledge: (pledgeIds: string[]) => void
   completeTutorial: () => void
+  setAvatar: (avatar: AvatarId) => void
+  saveDraft: (key: string, value: unknown | null) => void
+  spendTicket: () => boolean
+  recordArcadeScore: (gameId: string, score: number) => { isBest: boolean }
   heroLevelName: string
   isMissionUnlocked: (missionId: string) => boolean
   resetProfile: () => void
@@ -29,6 +65,9 @@ interface StudentContextValue {
 
 const StudentContext = createContext<StudentContextValue | null>(null)
 
+// ---------------------------------------------------------------------------
+// Defaults & normalisation (rows created by the teacher start with empty maps)
+// ---------------------------------------------------------------------------
 function initialMissionsMap(): StudentProfile['missions'] {
   const map: StudentProfile['missions'] = {}
   for (const m of MISSIONS) {
@@ -45,157 +84,227 @@ function initialLabMap(): StudentProfile['codingLab'] {
   return map
 }
 
-// Older saved profiles (before Coding Lab existed) won't have a `codingLab`
-// field yet — backfill it lazily so the rest of the app can assume it's always present.
-function withLabDefaults(p: StudentProfile): StudentProfile {
-  if (p.codingLab) return p
-  return { ...p, codingLab: initialLabMap() }
+function emptyArcade(): ArcadeState {
+  return { tickets: ARCADE_START_TICKETS, best: {}, plays: 0, rewarded: [] }
 }
 
-export function StudentProvider({ children }: { children: ReactNode }) {
-  // Load synchronously so the very first render already knows who's logged in.
-  // (Loading in an effect made RequireProfile redirect every page refresh —
-  // e.g. reloading a mission — back to the world map.)
-  const [profile, setProfile] = useState<StudentProfile | null>(() => {
-    const loaded = loadActiveProfile()
-    return loaded ? withLabDefaults(loaded) : null
+function normalize(p: StudentProfile): StudentProfile {
+  const missions = { ...initialMissionsMap(), ...(p.missions ?? {}) }
+  for (const m of MISSIONS) {
+    if (m.unlockRequires && missions[m.id].status === 'locked' && missions[m.unlockRequires]?.status === 'completed') {
+      missions[m.id] = { ...missions[m.id], status: 'unlocked' }
+    }
+  }
+  const codingLab = { ...initialLabMap(), ...(p.codingLab ?? {}) }
+  LAB_LEVELS.forEach((lvl, i) => {
+    const prev = LAB_LEVELS[i - 1]
+    if (prev && codingLab[lvl.id].status === 'locked' && codingLab[prev.id]?.status === 'completed') {
+      codingLab[lvl.id] = { ...codingLab[lvl.id], status: 'unlocked' }
+    }
   })
+  return {
+    ...p,
+    missions,
+    codingLab,
+    badges: p.badges ?? [],
+    attempts: p.attempts ?? [],
+    reflections: p.reflections ?? [],
+    arcade: { ...emptyArcade(), ...(p.arcade ?? {}) },
+  }
+}
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function profileFromServer(
+  row: StudentRowFromServer,
+  history: { attempts: any[]; reflections: any[] },
+  studentNo: string | undefined
+): StudentProfile {
+  return normalize({
+    id: row.id,
+    studentCode: row.student_code,
+    studentNo: studentNo ?? row.student_code,
+    term: row.term ?? undefined,
+    name: row.name,
+    className: row.class_name,
+    avatar: (row.avatar as AvatarId) || 'fern',
+    xp: row.xp ?? 0,
+    level: row.level ?? 1,
+    greenEnergy: row.green_energy ?? 0,
+    badges: row.badges ?? [],
+    missions: row.missions ?? {},
+    codingLab: row.coding_lab ?? {},
+    attempts: history.attempts.map((a) => ({
+      missionId: a.mission_id,
+      attemptNumber: a.attempt_number,
+      score: a.score,
+      maxScore: a.max_score,
+      correctCount: a.correct_count,
+      wrongCount: a.wrong_count,
+      errorTypes: a.error_types ?? [],
+      timeSeconds: a.time_seconds,
+      completedAt: a.completed_at,
+    })),
+    reflections: history.reflections.map((r) => ({
+      missionId: r.mission_id,
+      learned: r.learned ?? '',
+      problem: r.problem ?? '',
+      solution: r.solution ?? '',
+      mistake: r.mistake ?? '',
+      improve: r.improve ?? '',
+      realLifeUse: r.real_life_use ?? '',
+      createdAt: r.created_at,
+    })),
+    preTest: row.pre_test ?? undefined,
+    postTest: row.post_test ?? undefined,
+    habits: row.green_habits ?? undefined,
+    drafts: row.drafts ?? undefined,
+    arcade: row.arcade ?? undefined,
+    updatedAt: row.updated_at,
+    createdAt: row.created_at,
+  })
+}
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+function initialProfile(): StudentProfile | null {
+  const loaded = loadActiveProfile()
+  if (!loaded) return null
+  // With online accounts every session must come from a password login.
+  // Sessions left over from the old name/code login are signed out once.
+  if (supabaseEnabled && !loaded.studentNo) {
+    clearActiveProfile()
+    return null
+  }
+  return normalize(loaded)
+}
+
+const SYNC_DELAY_MS = 800
+
+export function StudentProvider({ children }: { children: ReactNode }) {
+  // Load synchronously so the very first render already knows who's logged in
+  // (otherwise RequireProfile redirects every page refresh to the map).
+  const [profile, setProfile] = useState<StudentProfile | null>(initialProfile)
+  const profileRef = useRef(profile)
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const pushNow = () => {
+    if (syncTimer.current) {
+      clearTimeout(syncTimer.current)
+      syncTimer.current = null
+    }
+    const p = profileRef.current
+    return p ? syncStudent(p) : Promise.resolve(true)
+  }
+
+  const scheduleSync = () => {
+    if (!supabaseEnabled) return
+    if (syncTimer.current) clearTimeout(syncTimer.current)
+    syncTimer.current = setTimeout(() => void pushNow(), SYNC_DELAY_MS)
+  }
+
+  const replace = (p: StudentProfile | null) => {
+    profileRef.current = p
+    setProfile(p)
+    if (p) saveProfile(p)
+  }
+
+  /** Every change goes through here: always based on the latest state. */
+  const mutate = (fn: (p: StudentProfile) => StudentProfile | null) => {
+    const cur = profileRef.current
+    if (!cur) return
+    const next = fn(cur)
+    if (!next) return
+    replace({ ...next, updatedAt: new Date().toISOString() })
+    scheduleSync()
+  }
+
+  // On start: whichever copy is newer wins (another device may have played).
   useEffect(() => {
-    // One-time backfill: a profile created back when Supabase wasn't
-    // configured yet only ever lived in this browser's localStorage. Now
-    // that Supabase is available, push it up so it shows in Class Progress
-    // and the Teacher Dashboard without the student needing to do anything.
-    if (profile && supabaseEnabled) {
-      void syncStudent(profile).then(() => syncHabits(profile))
+    const local = profileRef.current
+    if (!local || !supabaseEnabled) return
+    let cancelled = false
+    ;(async () => {
+      try {
+        const row = await fetchStudentById(local.id)
+        if (cancelled) return
+        if (!row) return
+        const serverTime = row.updated_at ? Date.parse(row.updated_at) : 0
+        const localTime = local.updatedAt ? Date.parse(local.updatedAt) : 0
+        if (serverTime > localTime) {
+          const history = await fetchStudentHistory(local.id)
+          if (!cancelled) replace(profileFromServer(row, history, local.studentNo))
+        } else if (localTime > serverTime) {
+          void pushNow()
+        }
+      } catch {
+        // offline: keep playing on the local copy, it will sync later
+      }
+    })()
+    const onHide = () => {
+      if (document.visibilityState === 'hidden' && syncTimer.current) void pushNow()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onHide)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const persist = (p: StudentProfile) => {
-    setProfile(p)
-    saveProfile(p)
-    void syncStudent(p).then(() => syncHabits(p))
+  // ---- Auth ----------------------------------------------------------------
+  const loginWithPassword: StudentContextValue['loginWithPassword'] = async (studentNo, password) => {
+    const res = await studentLogin(studentNo, password)
+    if (res.status === 'locked') return { status: res.status, until: res.until }
+    if (res.status === 'archived') return { status: res.status, term: res.term, current: res.current }
+    if (res.status !== 'ok') return { status: res.status }
+    let history: { attempts: unknown[]; reflections: unknown[] } = { attempts: [], reflections: [] }
+    try {
+      history = await fetchStudentHistory(res.student.id)
+    } catch {
+      /* progress still loads; history fills in next time */
+    }
+    replace(profileFromServer(res.student, history as never, res.studentNo))
+    return { status: 'ok' }
   }
 
+  const logout = async (force = false): Promise<'ok' | 'unsynced'> => {
+    const ok = await pushNow().catch(() => false)
+    if (!ok && !force && supabaseEnabled) return 'unsynced'
+    const p = profileRef.current
+    // shared school computers: don't leave a copy of this student's data behind
+    if (p && supabaseEnabled) localStorage.removeItem('cgl_student_' + p.id)
+    clearActiveProfile()
+    profileRef.current = null
+    setProfile(null)
+    return 'ok'
+  }
+
+  // Offline / demo mode only — no accounts, data stays in this browser.
   const createProfile = async (name: string, className: string, avatar: AvatarId) => {
-    const exactName = name.trim().replace(/\s+/g, ' ');
-    
-    // 1. Try to find in localStorage first (fastest)
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('cgl_student_')) {
-        try {
-          const p = JSON.parse(localStorage.getItem(key) || '{}');
-          if (p.name === exactName) {
-            p.avatar = avatar;
-            if (className.trim()) p.className = className.trim();
-            persist(p);
-            return;
-          }
-        } catch (e) {}
-      }
-    }
-
-    // 2. If not found locally, try fetching from Supabase
-    try {
-      const row = await fetchStudentByName(exactName);
-      if (row) {
-        const p: StudentProfile = {
-          id: row.id,
-          studentCode: row.student_code,
-          name: row.name,
-          className: className.trim() || row.class_name,
-          avatar: avatar,
-          xp: row.xp,
-          level: row.level,
-          greenEnergy: row.green_energy,
-                    badges: row.badges || [],
-          missions: row.missions || initialMissionsMap(),
-          codingLab: row.coding_lab || initialLabMap(),
-          attempts: [],
-          reflections: [],
-          preTest: row.pre_test || undefined,
-          postTest: row.post_test || undefined,
-          habits: row.green_habits || undefined,
-          createdAt: row.created_at,
-        };
-        persist(p);
-        return;
-      }
-    } catch (err) {
-      console.error(err);
-    }
-
-    // 3. If completely new, create new profile
-    const p: StudentProfile = {
+    const p: StudentProfile = normalize({
       id: newId(),
       studentCode: name.trim().slice(0, 2).toUpperCase() + Math.floor(1000 + Math.random() * 9000),
-      name: name.trim(),
+      name: name.trim().replace(/\s+/g, ' '),
       className: className.trim(),
       avatar,
       xp: 0,
       level: 1,
       greenEnergy: 0,
       badges: [],
-      missions: initialMissionsMap(),
-      codingLab: initialLabMap(),
+      missions: {},
+      codingLab: {},
       attempts: [],
       reflections: [],
       createdAt: new Date().toISOString(),
-    }
-    persist(p)
+    })
+    replace(p)
   }
 
-  const loginWithCode = async (code: string): Promise<boolean> => {
-    const exactCode = code.trim();
-    if (!exactCode) return false;
-
-    // 1. check localStorage
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith('cgl_student_')) {
-        try {
-          const p = JSON.parse(localStorage.getItem(key) || '{}');
-          if (p.studentCode === exactCode) {
-            persist(p);
-            return true;
-          }
-        } catch (e) {}
-      }
-    }
-
-    // 2. check supabase
-    try {
-      const row = await fetchStudentByCode(exactCode);
-      if (row) {
-        const p: StudentProfile = {
-          id: row.id,
-          studentCode: row.student_code,
-          name: row.name,
-          className: row.class_name,
-          avatar: row.avatar as AvatarId,
-          xp: row.xp,
-          level: row.level,
-          greenEnergy: row.green_energy,
-          badges: row.badges || [],
-          missions: row.missions || initialMissionsMap(),
-          codingLab: row.coding_lab || initialLabMap(),
-          attempts: [],
-          reflections: [],
-          preTest: row.pre_test || undefined,
-          postTest: row.post_test || undefined,
-          habits: row.green_habits || undefined,
-          createdAt: row.created_at,
-        };
-        persist(p);
-        return true;
-      }
-    } catch (err) {}
-
-    return false;
-  };
-
+  // ---- helpers -------------------------------------------------------------
+  const grantTickets = (p: StudentProfile, rewardKey: string, n: number): ArcadeState => {
+    const a = { ...emptyArcade(), ...(p.arcade ?? {}) }
+    if (a.rewarded.includes(rewardKey)) return a
+    return { ...a, tickets: a.tickets + n, rewarded: [...a.rewarded, rewardKey] }
+  }
 
   const isMissionUnlocked = (missionId: string) => {
     if (!profile) return false
@@ -206,167 +315,186 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   }
 
   const recordMissionResult: StudentContextValue['recordMissionResult'] = (missionId, result, reflectionInput) => {
-    if (!profile) return
-    const prevState = profile.missions[missionId] ?? { status: 'unlocked', bestScore: 0, attempts: 0 }
-    const attemptNumber = prevState.attempts + 1
-    const attempt: MissionAttempt = {
-      missionId,
-      attemptNumber,
-      score: result.score,
-      maxScore: result.maxScore,
-      correctCount: result.correctCount,
-      wrongCount: result.wrongCount,
-      errorTypes: result.errorTypes,
-      timeSeconds: result.timeSeconds,
-      completedAt: new Date().toISOString(),
-    }
-    const reflection: Reflection = {
-      missionId,
-      createdAt: new Date().toISOString(),
-      ...reflectionInput,
-    }
-
-    const passed = result.score / result.maxScore >= 0.6
-    const xpGain = Math.round(result.score * 0.6)
-    const energyGain = Math.round(result.score * 0.3)
-
-    const newBadges: Badge[] = [...profile.badges]
-    if (passed && !newBadges.find((b) => b.id === `badge_${missionId}`)) {
-      const def = MISSIONS.find((m) => m.id === missionId)
-      newBadges.push({
-        id: `badge_${missionId}`,
-        name: `${def?.title ?? missionId} สำเร็จ`,
-        icon: '🏅',
-        earnedAt: new Date().toISOString(),
-      })
-    }
-
-    const newMissions = { ...profile.missions }
-    newMissions[missionId] = {
-      status: passed ? 'completed' : 'in_progress',
-      bestScore: Math.max(prevState.bestScore, result.score),
-      attempts: attemptNumber,
-      lastAttemptAt: attempt.completedAt,
-    }
-    if (passed) {
-      const def = MISSIONS.find((m) => m.id === missionId)
-      const nextDef = MISSIONS.find((m) => m.unlockRequires === def?.id)
-      if (nextDef && newMissions[nextDef.id]?.status === 'locked') {
-        newMissions[nextDef.id] = { ...newMissions[nextDef.id], status: 'unlocked' }
+    mutate((profile) => {
+      const prevState = profile.missions[missionId] ?? { status: 'unlocked', bestScore: 0, attempts: 0 }
+      const attemptNumber = prevState.attempts + 1
+      const attempt: MissionAttempt = {
+        missionId,
+        attemptNumber,
+        score: result.score,
+        maxScore: result.maxScore,
+        correctCount: result.correctCount,
+        wrongCount: result.wrongCount,
+        errorTypes: result.errorTypes,
+        timeSeconds: result.timeSeconds,
+        completedAt: new Date().toISOString(),
       }
-    }
+      const reflection: Reflection = { missionId, createdAt: new Date().toISOString(), ...reflectionInput }
 
-    const newXp = profile.xp + xpGain
-    const updated: StudentProfile = {
-      ...profile,
-      xp: newXp,
-      level: Math.floor(newXp / 150) + 1,
-      greenEnergy: profile.greenEnergy + energyGain,
-      badges: newBadges,
-      missions: newMissions,
-      attempts: [...profile.attempts, attempt],
-      reflections: [...profile.reflections, reflection],
-    }
-    persist(updated)
-    void syncAttempt(updated.id, attempt)
-    void syncReflection(updated.id, reflection)
+      const passed = result.score / result.maxScore >= 0.6
+      const xpGain = Math.round(result.score * 0.6)
+      const energyGain = Math.round(result.score * 0.3)
+
+      const newBadges: Badge[] = [...profile.badges]
+      const def = MISSIONS.find((m) => m.id === missionId)
+      if (passed && !newBadges.find((b) => b.id === `badge_${missionId}`)) {
+        newBadges.push({ id: `badge_${missionId}`, name: `${def?.title ?? missionId} สำเร็จ`, icon: '🏅', earnedAt: new Date().toISOString() })
+      }
+
+      const newMissions = { ...profile.missions }
+      newMissions[missionId] = {
+        status: passed ? 'completed' : prevState.status === 'completed' ? 'completed' : 'in_progress',
+        bestScore: Math.max(prevState.bestScore, result.score),
+        attempts: attemptNumber,
+        lastAttemptAt: attempt.completedAt,
+      }
+      if (passed) {
+        const nextDef = MISSIONS.find((m) => m.unlockRequires === def?.id)
+        if (nextDef && newMissions[nextDef.id]?.status === 'locked') {
+          newMissions[nextDef.id] = { ...newMissions[nextDef.id], status: 'unlocked' }
+        }
+      }
+
+      syncAttempt(profile.id, attempt)
+      syncReflection(profile.id, reflection)
+
+      const newXp = profile.xp + xpGain
+      return {
+        ...profile,
+        xp: newXp,
+        level: Math.floor(newXp / 150) + 1,
+        greenEnergy: profile.greenEnergy + energyGain,
+        badges: newBadges,
+        missions: newMissions,
+        attempts: [...profile.attempts, attempt],
+        reflections: [...profile.reflections, reflection],
+        arcade: passed ? grantTickets(profile, `mission:${missionId}`, TICKET_REWARDS.missionPass) : profile.arcade,
+      }
+    })
   }
 
   const recordLabLevel = (levelId: string, fraction: number) => {
-    if (!profile) return
-    const lab = profile.codingLab ?? initialLabMap()
-    const prevState: LabLevelState = lab[levelId] ?? { status: 'unlocked', bestScore: 0, attempts: 0 }
-    const score = Math.round(fraction * 100)
-    const passed = fraction >= 0.7
-    const attemptNumber = prevState.attempts + 1
+    mutate((profile) => {
+      const lab = profile.codingLab ?? initialLabMap()
+      const prevState: LabLevelState = lab[levelId] ?? { status: 'unlocked', bestScore: 0, attempts: 0 }
+      const score = Math.round(fraction * 100)
+      const passed = fraction >= 0.7
 
-    const newLab = { ...lab }
-    newLab[levelId] = {
-      status: passed ? 'completed' : prevState.status === 'completed' ? 'completed' : 'unlocked',
-      bestScore: Math.max(prevState.bestScore, score),
-      attempts: attemptNumber,
-    }
-    if (passed) {
-      const idx = LAB_LEVELS.findIndex((l) => l.id === levelId)
-      const next = LAB_LEVELS[idx + 1]
-      if (next && (!newLab[next.id] || newLab[next.id].status === 'locked')) {
-        newLab[next.id] = { status: 'unlocked', bestScore: 0, attempts: 0 }
+      const newLab = { ...lab }
+      newLab[levelId] = {
+        status: passed ? 'completed' : prevState.status === 'completed' ? 'completed' : 'unlocked',
+        bestScore: Math.max(prevState.bestScore, score),
+        attempts: prevState.attempts + 1,
       }
-    }
-
-    const xpGain = passed ? 15 : 5
-    const energyGain = passed ? 10 : 3
-    const newXp = profile.xp + xpGain
-    const updated: StudentProfile = {
-      ...profile,
-      xp: newXp,
-      level: Math.floor(newXp / 150) + 1,
-      greenEnergy: profile.greenEnergy + energyGain,
-      codingLab: newLab,
-    }
-    persist(updated)
+      if (passed) {
+        const idx = LAB_LEVELS.findIndex((l) => l.id === levelId)
+        const next = LAB_LEVELS[idx + 1]
+        if (next && (!newLab[next.id] || newLab[next.id].status === 'locked')) {
+          newLab[next.id] = { status: 'unlocked', bestScore: 0, attempts: 0 }
+        }
+      }
+      const newXp = profile.xp + (passed ? 15 : 5)
+      return {
+        ...profile,
+        xp: newXp,
+        level: Math.floor(newXp / 150) + 1,
+        greenEnergy: profile.greenEnergy + (passed ? 10 : 3),
+        codingLab: newLab,
+        arcade: passed ? grantTickets(profile, `lab:${levelId}`, TICKET_REWARDS.labPass) : profile.arcade,
+      }
+    })
   }
 
   const recordAssessment: StudentContextValue['recordAssessment'] = (type, scoreBySkill) => {
-    if (!profile) return
-    const totalCorrect = Object.values(scoreBySkill).reduce((sum, s) => sum + s.correct, 0)
-    const totalQuestions = Object.values(scoreBySkill).reduce((sum, s) => sum + s.total, 0)
-    const result = {
-      type,
-      totalScore: totalCorrect,
-      maxScore: totalQuestions,
-      scoreBySkill,
-      takenAt: new Date().toISOString(),
-    }
-    const updated: StudentProfile = {
-      ...profile,
-      ...(type === 'pre' ? { preTest: result } : { postTest: result }),
-    }
-    persist(updated)
+    mutate((profile) => {
+      const totalCorrect = Object.values(scoreBySkill).reduce((sum, s) => sum + s.correct, 0)
+      const totalQuestions = Object.values(scoreBySkill).reduce((sum, s) => sum + s.total, 0)
+      const result = { type, totalScore: totalCorrect, maxScore: totalQuestions, scoreBySkill, takenAt: new Date().toISOString() }
+      return { ...profile, ...(type === 'pre' ? { preTest: result } : { postTest: result }) }
+    })
   }
 
   // ---- Green Habits -------------------------------------------------------
-  const updateHabits = (fn: (h: GreenHabits) => GreenHabits, energyGain = 0) => {
-    if (!profile) return
-    const next: StudentProfile = {
-      ...profile,
-      greenEnergy: profile.greenEnergy + energyGain,
-      habits: fn(habitsOf(profile)),
-    }
-    persist(next)
-  }
-
-  /** Returns false if already checked in today. */
   const checkInToday = () => {
-    if (!profile) return false
-    const h = habitsOf(profile)
+    const cur = profileRef.current
+    if (!cur) return false
     const t = todayKey()
-    if (h.checkInDays.includes(t)) return false
-    updateHabits((cur) => ({ ...cur, checkInDays: [...cur.checkInDays, t] }), CHECK_IN_ENERGY)
+    if (habitsOf(cur).checkInDays.includes(t)) return false
+    mutate((p) => {
+      const h = habitsOf(p)
+      return {
+        ...p,
+        greenEnergy: p.greenEnergy + CHECK_IN_ENERGY,
+        habits: { ...h, checkInDays: [...h.checkInDays, t] },
+        arcade: grantTickets(p, `checkin:${t}`, TICKET_REWARDS.checkIn),
+      }
+    })
     return true
   }
 
-  /** One real-life eco action per day. Returns false if rejected. */
   const logEcoAction = (actionId: string, note: string) => {
-    if (!profile) return false
-    const h = habitsOf(profile)
-    if (didEcoActionToday(h)) return false
-    const entry = { id: newId(), actionId, note: note.trim(), date: todayKey(), createdAt: new Date().toISOString() }
-    updateHabits((cur) => ({ ...cur, ecoActions: [...cur.ecoActions, entry] }), ECO_ACTION_ENERGY)
+    const cur = profileRef.current
+    if (!cur || didEcoActionToday(habitsOf(cur))) return false
+    const t = todayKey()
+    const entry = { id: newId(), actionId, note: note.trim(), date: t, createdAt: new Date().toISOString() }
+    mutate((p) => {
+      const h = habitsOf(p)
+      return {
+        ...p,
+        greenEnergy: p.greenEnergy + ECO_ACTION_ENERGY,
+        habits: { ...h, ecoActions: [...h.ecoActions, entry] },
+        arcade: grantTickets(p, `eco:${t}`, TICKET_REWARDS.ecoAction),
+      }
+    })
     return true
   }
+
+  const updateHabits = (fn: (h: GreenHabits) => GreenHabits) => mutate((p) => ({ ...p, habits: fn(habitsOf(p)) }))
 
   const savePledge = (pledgeIds: string[]) => {
-    // also closes the orientation — both must land in one persist() call
+    // also closes the orientation — both must land in one update
     updateHabits((cur) => ({ ...cur, pledgeIds, tutorialDone: true, pledgeAt: cur.pledgeAt ?? new Date().toISOString() }))
   }
+  const completeTutorial = () => updateHabits((cur) => ({ ...cur, tutorialDone: true }))
 
-  const completeTutorial = () => {
-    updateHabits((cur) => ({ ...cur, tutorialDone: true }))
+  const setAvatar = (avatar: AvatarId) => mutate((p) => ({ ...p, avatar }))
+
+  const saveDraft = (key: string, value: unknown | null) =>
+    mutate((p) => {
+      const drafts = { ...(p.drafts ?? {}) }
+      if (value === null) delete drafts[key]
+      else drafts[key] = value
+      return { ...p, drafts }
+    })
+
+  // ---- Green Arcade ---------------------------------------------------------
+  const spendTicket = () => {
+    const cur = profileRef.current
+    const a = { ...emptyArcade(), ...(cur?.arcade ?? {}) }
+    if (!cur || a.tickets <= 0) return false
+    mutate((p) => {
+      const arc = { ...emptyArcade(), ...(p.arcade ?? {}) }
+      return { ...p, arcade: { ...arc, tickets: arc.tickets - 1, plays: arc.plays + 1 } }
+    })
+    return true
+  }
+
+  const recordArcadeScore = (gameId: string, score: number) => {
+    const cur = profileRef.current
+    const prevBest = cur?.arcade?.best?.[gameId] ?? 0
+    const isBest = score > prevBest
+    if (isBest) {
+      mutate((p) => {
+        const arc = { ...emptyArcade(), ...(p.arcade ?? {}) }
+        return { ...p, arcade: { ...arc, best: { ...arc.best, [gameId]: score } } }
+      })
+    }
+    return { isBest }
   }
 
   const resetProfile = () => {
-    localStorage.removeItem('cgl_active_student_id')
+    clearActiveProfile()
+    profileRef.current = null
     setProfile(null)
   }
 
@@ -374,8 +502,26 @@ export function StudentProvider({ children }: { children: ReactNode }) {
 
   return (
     <StudentContext.Provider
-      value={{ profile, createProfile,
-    loginWithCode, recordMissionResult, recordLabLevel, recordAssessment, checkInToday, logEcoAction, savePledge, completeTutorial, heroLevelName, isMissionUnlocked, resetProfile }}
+      value={{
+        profile,
+        createProfile,
+        loginWithPassword,
+        logout,
+        recordMissionResult,
+        recordLabLevel,
+        recordAssessment,
+        checkInToday,
+        logEcoAction,
+        savePledge,
+        completeTutorial,
+        setAvatar,
+        saveDraft,
+        spendTicket,
+        recordArcadeScore,
+        heroLevelName,
+        isMissionUnlocked,
+        resetProfile,
+      }}
     >
       {children}
     </StudentContext.Provider>

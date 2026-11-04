@@ -1,4 +1,5 @@
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { TeacherGate } from './components/TeacherGate'
 import { StudentProvider, useStudent } from './context/StudentContext'
 import Onboarding from './pages/Onboarding'
 import StudentWorld from './pages/StudentWorld'
@@ -21,6 +22,8 @@ import ProjectDetail from './pages/ProjectDetail'
 import BrowseProjects from './pages/BrowseProjects'
 import GreenPortfolio from './pages/GreenPortfolio'
 import SatisfactionSurvey from './pages/SatisfactionSurvey'
+import TeacherAccounts from './pages/TeacherAccounts'
+import GreenArcade from './pages/GreenArcade'
 
 function RequireProfile({ children }: { children: React.ReactElement }) {
   const { profile } = useStudent()
@@ -121,8 +124,26 @@ function Routed() {
           </RequireProfile>
         }
       />
-      <Route path="/teacher" element={<TeacherDashboard />} />
-      <Route path="/teacher/evidence" element={<EvidenceReport />} />
+      {/* every teacher page sits behind one PIN gate */}
+      <Route
+        element={
+          <TeacherGate>
+            <Outlet />
+          </TeacherGate>
+        }
+      >
+        <Route path="/teacher" element={<TeacherDashboard />} />
+        <Route path="/teacher/evidence" element={<EvidenceReport />} />
+        <Route path="/teacher/accounts" element={<TeacherAccounts />} />
+      </Route>
+      <Route
+        path="/arcade"
+        element={
+          <RequireProfile>
+            <GreenArcade />
+          </RequireProfile>
+        }
+      />
       <Route
         path="/progress"
         element={

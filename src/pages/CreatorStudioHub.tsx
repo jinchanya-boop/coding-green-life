@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { Mascot } from '../components/Mascot'
 import { PROJECT_TYPES } from '../data/creatorStudioContent'
-import { fetchMyProjects, fetchAllProjects, supabaseEnabled } from '../lib/supabase'
+import { fetchMyProjects, fetchAllProjects, fetchStudents, supabaseEnabled } from '../lib/supabase'
 import { useStudent } from '../context/StudentContext'
 
 interface ProjectRow {
@@ -26,10 +26,11 @@ export default function CreatorStudioHub() {
       setLoading(false)
       return
     }
-    Promise.all([fetchMyProjects(profile.id), fetchAllProjects()])
-      .then(([mine, all]) => {
+    Promise.all([fetchMyProjects(profile.id), fetchAllProjects(), fetchStudents(profile.term)])
+      .then(([mine, all, classmates]) => {
         setMyProjects(mine as ProjectRow[])
-        setPeerCount((all as ProjectRow[]).filter((p) => p.student_id !== profile.id).length)
+        const ids = new Set((classmates as { id: string }[]).map((s) => s.id))
+        setPeerCount((all as ProjectRow[]).filter((p) => p.student_id !== profile.id && ids.has(p.student_id)).length)
       })
       .finally(() => setLoading(false))
   }, [profile])

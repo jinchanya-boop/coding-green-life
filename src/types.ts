@@ -90,7 +90,24 @@ export interface StudentProfile {
   preTest?: AssessmentResult
   postTest?: AssessmentResult
   habits?: GreenHabits
+  /** ภาคเรียน/ปีการศึกษา this progress belongs to, e.g. '2/2569' */
+  term?: string
+  /** เลขประจำตัวนักเรียน used to log in (teacher-assigned accounts) */
+  studentNo?: string
+  /** Last local change — used to decide whether this device or the server is newer */
+  updatedAt?: string
+  /** In-progress work that should follow the student across devices (e.g. Mission 7) */
+  drafts?: Record<string, unknown>
+  arcade?: ArcadeState
   createdAt: string
+}
+
+export interface ArcadeState {
+  tickets: number
+  best: Record<string, number>
+  plays: number
+  /** reward keys already paid out, so tickets are granted once per event */
+  rewarded: string[]
 }
 
 export type GreenHeroLevel =

@@ -193,3 +193,9 @@ body {
 }
 
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* arcade tiles */
+@keyframes tile-pop { 0% { transform: scale(1); } 45% { transform: scale(1.16); } 100% { transform: scale(1); } }
+@keyframes tile-new { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.tile-pop { animation: tile-pop .2s ease; }
+.tile-new { animation: tile-new .18s ease .08s both; }

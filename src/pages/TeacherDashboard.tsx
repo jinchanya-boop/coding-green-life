@@ -10,6 +10,8 @@ import { HabitsClassSummary } from '../components/HabitsClassSummary'
 import { SKILL_LABEL } from '../data/assessmentContent'
 import type { AssessmentSkill, GreenHabits } from '../types'
 import { useNavigate } from 'react-router-dom'
+import { TeacherLockButton, useTeacher } from '../components/TeacherGate'
+import { TermBar } from '../components/TermBar'
 
 interface StudentRow {
   id: string
@@ -90,6 +92,9 @@ function getLocalData() {
 }
 export default function TeacherDashboard() {
   const navigate = useNavigate()
+  const viewTerm = useTeacher()?.viewTerm ?? null
+  // e.g. roster-2-2569.csv, so files from different terms never get mixed up
+  const fileTag = viewTerm ? '-' + viewTerm.replace('/', '-') : ''
   const [students, setStudents] = useState<StudentRow[]>([])
   const [attempts, setAttempts] = useState<AttemptRow[]>([])
   const [reflections, setReflections] = useState<ReflectionRow[]>([])
@@ -108,13 +113,18 @@ export default function TeacherDashboard() {
       setLoading(false)
       return
     }
-    Promise.all([fetchStudents(), fetchAttempts(), fetchReflections(), fetchAllSatisfactionSurveys(), fetchAllRubrics()])
+    setLoading(true)
+    setSelectedId(null)
+    // everything below is scoped to the selected ภาคเรียน via its students
+    Promise.all([fetchStudents(viewTerm), fetchAttempts(), fetchReflections(), fetchAllSatisfactionSurveys(), fetchAllRubrics()])
       .then(([s, a, r, sv, rb]) => {
+        const ids = new Set((s as StudentRow[]).map((x) => x.id))
+        const mine = <T extends { student_id: string }>(rows: T[]) => rows.filter((x) => ids.has(x.student_id))
         setStudents(s as StudentRow[])
-        setAttempts(a as AttemptRow[])
-        setReflections(r as ReflectionRow[])
-        setSurveys(sv as typeof surveys)
-        setRubricRows(rb as typeof rubricRows)
+        setAttempts(mine(a as AttemptRow[]))
+        setReflections(mine(r as ReflectionRow[]))
+        setSurveys(mine(sv as typeof surveys))
+        setRubricRows(mine(rb as typeof rubricRows))
       })
       .catch((e) => {
         console.error('Supabase fetch failed', e);
@@ -122,7 +132,7 @@ export default function TeacherDashboard() {
         if (local.s.length > 0) { setStudents(local.s); setAttempts(local.a); setReflections(local.r); } else { setError(e instanceof Error ? e.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูล (และไม่มีข้อมูลในเครื่องนี่)'); }
       })
       .finally(() => setLoading(false))
-  }, [])
+  }, [viewTerm])
 
   if (!supabaseEnabled) {
     return (
@@ -162,7 +172,7 @@ export default function TeacherDashboard() {
         String(s.badges?.length ?? 0),
       ]),
     ]
-    downloadCsv('coding-green-life-roster.csv', rows)
+    downloadCsv(`coding-green-life-roster${fileTag}.csv`, rows)
   }
 
   const exportAttemptsCsv = () => {
@@ -183,7 +193,7 @@ export default function TeacherDashboard() {
         ]
       }),
     ]
-    downloadCsv('coding-green-life-attempts.csv', rows)
+    downloadCsv(`coding-green-life-attempts${fileTag}.csv`, rows)
   }
 
 
@@ -209,7 +219,7 @@ export default function TeacherDashboard() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', 'cgl_satisfaction_surveys.csv')
+    link.setAttribute('download', `cgl_satisfaction_surveys${fileTag}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -239,7 +249,7 @@ const exportReflectionsCsv = () => {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', 'cgl_reflections.csv')
+    link.setAttribute('download', `cgl_reflections${fileTag}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -248,8 +258,14 @@ const exportReflectionsCsv = () => {
   return (
     <div className="min-h-screen pb-16" style={{ background: 'var(--color-bg)' }}>
       <header className="border-b border-[var(--color-surface-2)] px-6 py-5">
-        <p className="text-xs tracking-wide text-[var(--color-mint)]">EVIDENCE & TEACHER DASHBOARD</p>
-        <h1 className="font-display text-2xl font-semibold mt-1 text-[var(--color-ink)]">ภาพรวมชั้นเรียน</h1>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs tracking-wide text-[var(--color-mint)]">EVIDENCE & TEACHER DASHBOARD</p>
+            <h1 className="font-display text-2xl font-semibold mt-1 text-[var(--color-ink)]">ภาพรวมชั้นเรียน</h1>
+          </div>
+          <TeacherLockButton />
+        </div>
+        <TermBar note="ตัวเลข กราฟ Rubric แบบประเมิน และไฟล์ Export ทั้งหมดในหน้านี้เป็นของภาคเรียนที่เลือก" />
       </header>
 
       <main className="max-w-5xl mx-auto px-6 mt-6 space-y-6">
@@ -272,7 +288,7 @@ const exportReflectionsCsv = () => {
               ))}
             </div>
 
-            <div className="flex gap-3">
+            <div className="flex flex-wrap gap-3">
               <button
                 onClick={exportRosterCsv}
                 className="rounded-lg px-4 py-2.5 text-sm font-medium border border-[var(--color-surface-3)] text-[var(--color-ink)]"
@@ -308,13 +324,20 @@ const exportReflectionsCsv = () => {
               >
                 📄 ดูรายงาน Evidence (พิมพ์เป็น PDF ได้)
               </button>
+              <button
+                onClick={() => navigate('/teacher/accounts')}
+                className="rounded-lg px-4 py-2.5 text-sm font-medium border"
+                style={{ background: 'rgba(244,185,66,0.1)', borderColor: 'var(--color-gold)', color: 'var(--color-gold)' }}
+              >
+                🔑 จัดการบัญชีนักเรียน / รหัสผ่าน
+              </button>
             </div>
 
             <ClassAnalytics students={students} />
             <InterventionAlerts students={students} />
             <RubricClassSummary rows={rubricRows} />
             <SatisfactionSummary surveys={surveys} students={students} />
-            <HabitsClassSummary students={students} />
+            <HabitsClassSummary students={students} fileTag={fileTag} />
 
             <div className="rounded-xl border border-[var(--color-surface-3)] overflow-hidden" style={{ background: 'var(--color-surface)' }}>
               <table className="w-full text-sm">
