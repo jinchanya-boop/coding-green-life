@@ -1,61 +1,78 @@
 import type { MissionDef, MissionState } from '../types'
 
-const STATUS_STYLE: Record<MissionState['status'], { ring: string; bg: string; label: string }> = {
-  locked: { ring: 'var(--color-surface-3)', bg: 'var(--color-surface)', label: 'ยังไม่ปลดล็อก' },
-  unlocked: { ring: 'var(--color-mint)', bg: 'var(--color-surface-2)', label: 'พร้อมเล่น' },
-  in_progress: { ring: 'var(--color-gold)', bg: 'var(--color-surface-2)', label: 'ทำต่อ' },
-  completed: { ring: 'var(--color-gold)', bg: 'var(--color-surface-3)', label: 'สำเร็จแล้ว' },
+const STATUS: Record<MissionState['status'], { label: string; color: string }> = {
+  locked: { label: 'ยังไม่ปลดล็อก', color: 'var(--color-ink-faint)' },
+  unlocked: { label: 'พร้อมเล่น', color: 'var(--color-mint)' },
+  in_progress: { label: 'ยังไม่ผ่าน · ลองใหม่', color: 'var(--color-coral)' },
+  completed: { label: 'สำเร็จแล้ว', color: 'var(--color-gold)' },
+}
+
+function stars(score: number) {
+  if (score >= 90) return 3
+  if (score >= 75) return 2
+  if (score >= 60) return 1
+  return 0
 }
 
 export function MissionNode({
   mission,
   state,
-  align,
+  accent,
   onClick,
 }: {
   mission: MissionDef
   state: MissionState
-  align: 'left' | 'right' | 'center'
+  accent: string
   onClick: () => void
 }) {
-  const style = STATUS_STYLE[state.status]
+  const s = STATUS[state.status]
   const locked = state.status === 'locked'
-  const justify = align === 'left' ? 'justify-start' : align === 'right' ? 'justify-end' : 'justify-center'
+  const isNext = state.status === 'unlocked'
+  const starCount = state.status === 'completed' ? stars(state.bestScore) : 0
 
   return (
-    <div className={`flex w-full ${justify}`}>
-      <button
-        onClick={onClick}
-        disabled={locked}
-        className="group flex items-center gap-3.5 disabled:cursor-not-allowed"
-        style={{ maxWidth: 320 }}
+    <button
+      onClick={onClick}
+      disabled={locked}
+      className={`group w-full flex items-center gap-4 rounded-2xl p-3.5 text-left disabled:cursor-not-allowed ${locked ? '' : 'card-hover'}`}
+      style={{
+        background: locked ? 'rgba(20,48,42,0.35)' : isNext ? `linear-gradient(135deg, ${accent}24, rgba(20,48,42,0.75))` : 'rgba(20,48,42,0.7)',
+        border: `1.5px solid ${isNext ? accent : locked ? 'var(--color-surface-2)' : 'var(--color-surface-3)'}`,
+        opacity: locked ? 0.6 : 1,
+      }}
+    >
+      <div
+        className={`relative w-14 h-14 rounded-2xl flex items-center justify-center text-2xl shrink-0 ${isNext ? 'pulse-ring' : ''}`}
+        style={{ background: locked ? 'var(--color-surface)' : `${accent}1F`, border: `2px solid ${locked ? 'var(--color-surface-3)' : accent}` }}
       >
-        <div
-          className={`flex items-center justify-center rounded-full shrink-0 relative ${
-            state.status === 'unlocked' ? 'pulse-ring' : ''
-          }`}
-          style={{
-            width: 64,
-            height: 64,
-            background: style.bg,
-            border: `2.5px solid ${style.ring}`,
-            opacity: locked ? 0.5 : 1,
-          }}
-        >
-          <span className="font-display font-semibold text-lg" style={{ color: locked ? 'var(--color-ink-faint)' : 'var(--color-ink)' }}>
-            {locked ? '🔒' : mission.order}
-          </span>
-          {state.status === 'completed' && (
-            <span className="absolute -top-1.5 -right-1.5 text-base">🏅</span>
-          )}
-        </div>
-        <div className="text-left">
-          <p className="font-display font-medium leading-tight" style={{ color: locked ? 'var(--color-ink-faint)' : 'var(--color-ink)' }}>
-            {mission.code} · {mission.title}
+        {locked ? '🔒' : mission.icon ?? mission.order}
+        {state.status === 'completed' && <span className="absolute -top-2 -right-2 text-base">🏅</span>}
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-[11px] font-medium tracking-wide" style={{ color: locked ? 'var(--color-ink-faint)' : accent }}>
+          {mission.code} · {mission.role}
+        </p>
+        <p className="font-display font-semibold leading-tight truncate" style={{ color: locked ? 'var(--color-ink-faint)' : 'var(--color-ink)' }}>
+          {mission.title}
+        </p>
+        <p className="text-xs mt-0.5" style={{ color: s.color }}>
+          {s.label}
+          {state.attempts > 0 && <span className="text-[var(--color-ink-faint)]"> · ดีที่สุด {state.bestScore} · ลอง {state.attempts} ครั้ง</span>}
+        </p>
+      </div>
+      <div className="shrink-0 text-right">
+        {state.status === 'completed' ? (
+          <p className="text-sm tracking-tighter" aria-label={`${starCount} ดาว`}>
+            {[0, 1, 2].map((i) => (
+              <span key={i} style={{ opacity: i < starCount ? 1 : 0.2 }}>
+                ⭐
+              </span>
+            ))}
           </p>
-          <p className="text-xs text-[var(--color-ink-dim)] mt-0.5">{style.label}</p>
-        </div>
-      </button>
-    </div>
+        ) : !locked ? (
+          <span className="text-[var(--color-ink-dim)] group-hover:translate-x-0.5 transition-transform inline-block">▶</span>
+        ) : null}
+      </div>
+    </button>
   )
 }

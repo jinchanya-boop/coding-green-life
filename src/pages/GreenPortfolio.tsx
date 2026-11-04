@@ -9,6 +9,8 @@ import { SKILL_LABEL } from '../data/assessmentContent'
 import { fetchMyProjects, supabaseEnabled } from '../lib/supabase'
 import { useStudent } from '../context/StudentContext'
 import type { AssessmentSkill } from '../types'
+import { DisciplineBadges } from '../components/DisciplineBadges'
+import { ECO_ACTIONS, PLEDGES, habitsOf } from '../data/greenHabits'
 
 interface ProjectRow {
   id: string
@@ -29,6 +31,7 @@ export default function GreenPortfolio() {
 
   if (!profile) return null
 
+  const habits = habitsOf(profile)
   const completedMissions = MISSIONS.filter((m) => profile.missions[m.id]?.status === 'completed')
   const completedLab = LAB_LEVELS.filter((l) => profile.codingLab?.[l.id]?.status === 'completed')
 
@@ -70,6 +73,65 @@ export default function GreenPortfolio() {
               <p className="text-xs text-[var(--color-ink-dim)]">Badges</p>
             </div>
           </div>
+        </div>
+
+        {/* Green Pledge + discipline + real-life eco actions (objective 2.2) */}
+        {habits.pledgeIds.length > 0 && (
+          <div className="glass rounded-3xl p-5">
+            <p className="text-sm font-medium mb-3">🤝 คำมั่นสัญญารักษ์โลกของฉัน</p>
+            <div className="space-y-2">
+              {habits.pledgeIds.map((id) => {
+                const p = PLEDGES.find((x) => x.id === id)
+                if (!p) return null
+                return (
+                  <div key={id} className="flex items-center gap-3 rounded-xl px-3 py-2.5" style={{ background: 'rgba(94,234,212,0.08)' }}>
+                    <span className="text-xl">{p.icon}</span>
+                    <span className="text-sm">{p.text}</span>
+                  </div>
+                )
+              })}
+            </div>
+            {habits.pledgeAt && (
+              <p className="text-[11px] text-[var(--color-ink-faint)] mt-2">
+                ให้คำมั่นเมื่อ {new Date(habits.pledgeAt).toLocaleDateString('th-TH', { dateStyle: 'long' })}
+              </p>
+            )}
+          </div>
+        )}
+
+        <DisciplineBadges profile={profile} />
+
+        <div className="glass rounded-3xl p-5">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-sm font-medium">🌍 บันทึกภารกิจรักษ์โลกในชีวิตจริง</p>
+            <p className="text-xs text-[var(--color-ink-dim)]">
+              {habits.ecoActions.length} ครั้ง · เช็กอิน {habits.checkInDays.length} วัน
+            </p>
+          </div>
+          {habits.ecoActions.length === 0 ? (
+            <p className="text-sm text-[var(--color-ink-faint)]">ยังไม่มีบันทึก — เริ่มทำภารกิจรักษ์โลกได้ที่หน้า Green City</p>
+          ) : (
+            <div className="space-y-2">
+              {[...habits.ecoActions]
+                .reverse()
+                .slice(0, 10)
+                .map((a) => {
+                  const def = ECO_ACTIONS.find((e) => e.id === a.actionId)
+                  return (
+                    <div key={a.id} className="flex items-start gap-3 rounded-xl px-3 py-2.5" style={{ background: 'rgba(8,21,18,0.35)' }}>
+                      <span className="text-xl">{def?.icon ?? '🌱'}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm">{def?.text ?? a.actionId}</p>
+                        <p className="text-xs text-[var(--color-ink-dim)]">“{a.note}”</p>
+                      </div>
+                      <span className="text-[10px] text-[var(--color-ink-faint)] shrink-0">
+                        {new Date(a.createdAt).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' })}
+                      </span>
+                    </div>
+                  )
+                })}
+            </div>
+          )}
         </div>
 
         {/* Pre/Post assessment */}

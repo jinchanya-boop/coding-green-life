@@ -33,6 +33,20 @@ export async function syncStudent(profile: StudentProfile) {
   })
 }
 
+// Green Habits live in their own column (`green_habits`) and are written with a
+// separate UPDATE on purpose: if the teacher hasn't re-run schema.sql yet the
+// column won't exist, and this call fails quietly instead of breaking the main
+// student upsert above.
+let habitsColumnMissing = false
+export async function syncHabits(profile: StudentProfile) {
+  if (!supabase || habitsColumnMissing || !profile.habits) return
+  const { error } = await supabase.from('students').update({ green_habits: profile.habits }).eq('id', profile.id)
+  if (error) {
+    if (/green_habits/.test(error.message)) habitsColumnMissing = true
+    console.warn('syncHabits skipped:', error.message)
+  }
+}
+
 export async function syncAttempt(studentId: string, attempt: MissionAttempt) {
   if (!supabase) return
   await supabase.from('mission_attempts').insert({

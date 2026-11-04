@@ -1,238 +1,220 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStudent } from '../context/StudentContext'
 import { Avatar } from '../components/Avatar'
-import { StatBar } from '../components/StatBar'
 import { MissionNode } from '../components/MissionNode'
 import { GreenCityBanner } from '../components/GreenCityBanner'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { AssessmentSummary } from '../components/AssessmentSummary'
-import { MISSIONS, xpToNextLevel } from '../data/missions'
+import { DailyGreenPanel } from '../components/DailyGreenPanel'
+import { NextStepCard } from '../components/NextStepCard'
+import { DisciplineBadges } from '../components/DisciplineBadges'
+import { OrientationTour } from '../components/OrientationTour'
+import { GPAS_STEPS, MISSIONS, xpToNextLevel } from '../data/missions'
+import { checkInStreak, cityHealth, habitsOf } from '../data/greenHabits'
 
-const ALIGN_PATTERN: Array<'left' | 'center' | 'right'> = ['left', 'right', 'center']
+function Tile({ icon, title, text, color, onClick }: { icon: string; title: string; text: string; color: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="glass card-hover rounded-2xl p-4 text-left flex flex-col gap-2 h-full">
+      <div className="w-11 h-11 rounded-xl flex items-center justify-center text-2xl" style={{ background: `${color}1A`, border: `1.5px solid ${color}` }}>
+        {icon}
+      </div>
+      <p className="font-display font-semibold leading-tight">{title}</p>
+      <p className="text-[11px] text-[var(--color-ink-dim)] leading-snug">{text}</p>
+    </button>
+  )
+}
 
 export default function StudentWorld() {
   const { profile, heroLevelName } = useStudent()
   const navigate = useNavigate()
+  const [tourOpen, setTourOpen] = useState(() => !habitsOf(profile).tutorialDone)
 
   if (!profile) return null
 
+  const h = habitsOf(profile)
   const nextLevel = xpToNextLevel(profile.xp)
   const completedCount = Object.values(profile.missions).filter((m) => m.status === 'completed').length
+  const streak = checkInStreak(h.checkInDays)
+  const health = cityHealth(profile, MISSIONS.length)
+  const xpPct = nextLevel.next ? Math.min(100, nextLevel.pct) : 100
+
+  const logout = () => {
+    if (window.confirm('ออกจากระบบ? (ข้อมูลของคุณจะยังถูกบันทึกไว้ในเครื่องนี้)')) {
+      localStorage.removeItem('cgl_active_student_id')
+      window.location.href = '#/'
+      window.location.reload()
+    }
+  }
 
   return (
-    <div className="min-h-screen eco-grid-bg pb-16 relative">
+    <div className="min-h-screen eco-grid-bg pb-20 relative">
       <AmbientBackground />
-      <header className="sticky top-0 z-10 backdrop-blur bg-[var(--color-bg)]/85 border-b border-[var(--color-surface-2)]">
-        <div className="max-w-3xl mx-auto px-5 py-4 flex items-center gap-4">
-          <Avatar id={profile.avatar} size={52} />
+      {tourOpen && <OrientationTour onClose={() => setTourOpen(false)} />}
+
+      <header className="sticky top-0 z-20 backdrop-blur-md bg-[var(--color-bg)]/80 border-b border-white/5">
+        <div className="max-w-3xl mx-auto px-4 sm:px-5 pt-3.5 pb-3 flex items-center gap-3">
+          <div className="relative">
+            <Avatar id={profile.avatar} size={48} />
+            <span className="absolute -bottom-1 -right-1 text-[10px] font-display font-bold rounded-full px-1.5 py-0.5" style={{ background: 'var(--color-gold)', color: 'var(--color-bg-deep)' }}>
+              Lv{profile.level}
+            </span>
+          </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-baseline gap-2">
               <h1 className="font-display font-semibold truncate">{profile.name}</h1>
               <span className="text-xs text-[var(--color-ink-dim)] shrink-0">{profile.className}</span>
             </div>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--color-gold)' }}>
-              {heroLevelName}
-            </p>
+            <p className="text-[11px] font-medium tracking-wide text-gradient">{heroLevelName}</p>
           </div>
-          <div className="text-right shrink-0">
-            <p className="font-display font-semibold" style={{ color: 'var(--color-mint)' }}>
+          <div className="hidden sm:flex items-center gap-2">
+            <span className="chip chip-gold" title="วันเรียนต่อเนื่อง">
+              🔥 {streak}
+            </span>
+            <span className="chip" title="Green Energy">
               🌱 {profile.greenEnergy}
-            </p>
-                        <p className="text-[10px] text-[var(--color-ink-dim)]">Green Energy</p>
+            </span>
           </div>
+          <button onClick={() => setTourOpen(true)} title="วิธีเล่น" className="w-9 h-9 rounded-full btn-ghost flex items-center justify-center text-sm shrink-0">
+            ❓
+          </button>
           <button
             onClick={() => navigate('/survey')}
             title="ทำแบบประเมินความพึงพอใจ"
-            className="ml-2 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--color-gold)] text-[var(--color-bg-deep)] hover:opacity-90 transition-opacity"
+            className="btn-gold px-3 py-1.5 rounded-lg text-xs shrink-0"
           >
-            📋 แบบประเมิน
+            📋 <span className="hidden sm:inline">แบบประเมิน</span>
           </button>
           <button
             title="เปลี่ยนผู้เล่น / ออกจากระบบ"
-            onClick={() => { if (window.confirm("ออกจากระบบ? (ข้อมูลของคุณจะยังถูกบันทึกไว้ในเครื่องนี้)")) { localStorage.removeItem('cgl_active_student_id'); window.location.href = '#/'; window.location.reload(); } }}
-            className="ml-2 w-8 h-8 rounded-full flex items-center justify-center text-base shrink-0 hover:opacity-80 transition-opacity"
-            style={{ background: "rgba(255,100,100,0.12)", border: "1px solid var(--color-coral)" }}
+            onClick={logout}
+            className="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0 hover:opacity-80 transition-opacity"
+            style={{ background: 'rgba(255,100,100,0.12)', border: '1px solid var(--color-coral)' }}
           >
             🚪
           </button>
         </div>
-        <div className="max-w-3xl mx-auto px-5 pb-4">
-          <StatBar
-            label={nextLevel.next ? `XP · ต่อไป ${nextLevel.next}` : 'XP · ระดับสูงสุดแล้ว'}
-            value={profile.xp}
-            max={profile.xp + (nextLevel.remaining || 1)}
-            color="var(--color-gold)"
-          />
+        <div className="max-w-3xl mx-auto px-4 sm:px-5 pb-3">
+          <div className="flex justify-between text-[11px] mb-1 text-[var(--color-ink-dim)]">
+            <span>⭐ {profile.xp} XP</span>
+            <span className="sm:hidden">🔥 {streak} · 🌱 {profile.greenEnergy}</span>
+            <span className="hidden sm:inline">{nextLevel.next ? `อีก ${nextLevel.remaining} XP → ${nextLevel.next}` : 'ระดับสูงสุดแล้ว!'}</span>
+          </div>
+          <div className="h-2 rounded-full bg-[var(--color-surface-2)] overflow-hidden">
+            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${xpPct}%`, background: 'linear-gradient(90deg,#F4B942,#6EF2DC)' }} />
+          </div>
         </div>
       </header>
 
-      <main className="max-w-3xl mx-auto px-5 mt-8 relative z-10">
-        <button
-          onClick={() => navigate('/studio')}
-          className="w-full flex items-center gap-4 rounded-xl p-4 border mb-3 text-left transition-transform hover:scale-[1.01]"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-        >
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-            style={{ background: 'rgba(244,185,66,0.12)', border: '2px solid var(--color-gold)' }}
-          >
-            🎨
-          </div>
-          <div className="flex-1">
-            <p className="font-display font-medium">Creator Studio</p>
-            <p className="text-xs text-[var(--color-ink-dim)]">สร้างผลงานอิสระของตัวเอง แล้วให้เพื่อนดู/ให้ Feedback ได้</p>
-          </div>
-          <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-        </button>
+      <main className="max-w-3xl mx-auto px-4 sm:px-5 mt-6 relative z-10">
+        <GreenCityBanner health={health} />
 
-        <button
-          onClick={() => navigate('/portfolio')}
-          className="w-full flex items-center gap-4 rounded-xl p-4 border mb-3 text-left transition-transform hover:scale-[1.01]"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-        >
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-            style={{ background: 'rgba(94,234,212,0.12)', border: '2px solid var(--color-mint)' }}
-          >
-            📁
-          </div>
-          <div className="flex-1">
-            <p className="font-display font-medium">Green Portfolio</p>
-            <p className="text-xs text-[var(--color-ink-dim)]">รวมทุกผลงาน คะแนน และเหรียญตราของเธอไว้ในหน้าเดียว</p>
-          </div>
-          <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-        </button>
+        <NextStepCard profile={profile} />
 
-        <button
-          onClick={() => navigate('/lab')}
-          className="w-full flex items-center gap-4 rounded-xl p-4 border mb-3 text-left transition-transform hover:scale-[1.01]"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-        >
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-            style={{ background: 'rgba(94,234,212,0.12)', border: '2px solid var(--color-mint)' }}
-          >
-            🧪
-          </div>
-          <div className="flex-1">
-            <p className="font-display font-medium">Coding Lab</p>
-            <p className="text-xs text-[var(--color-ink-dim)]">พื้นที่ฝึกฝนอิสระ 7 เลเวล — เล่นซ้ำได้ไม่จำกัด ไม่ผูกกับภารกิจหลัก</p>
-          </div>
-          <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-        </button>
+        <DailyGreenPanel />
 
-        <button
-          onClick={() => navigate('/progress')}
-          className="w-full flex items-center gap-4 rounded-xl p-4 border mb-8 text-left transition-transform hover:scale-[1.01]"
-          style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-        >
-          <div
-            className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-            style={{ background: 'rgba(168,181,174,0.12)', border: '2px solid var(--color-ink-dim)' }}
-          >
-            👥
-          </div>
-          <div className="flex-1">
-            <p className="font-display font-medium">เพื่อนๆ ไปถึงไหนแล้ว</p>
-            <p className="text-xs text-[var(--color-ink-dim)]">ดูความคืบหน้าของเพื่อนร่วมชั้น — เรียงตามชื่อ ไม่ใช่อันดับคะแนน</p>
-          </div>
-          <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-        </button>
-
-        {profile.preTest && profile.postTest ? (
-          <AssessmentSummary pre={profile.preTest} post={profile.postTest} />
-        ) : (
-          <button
-            onClick={() => navigate(profile.preTest ? '/assessment/post' : '/assessment/pre')}
-            className="w-full flex items-center gap-4 rounded-xl p-4 border mb-8 text-left transition-transform hover:scale-[1.01]"
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-          >
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-              style={{ background: 'rgba(244,185,66,0.12)', border: '2px solid var(--color-gold)' }}
-            >
-              📝
+        {/* ---------- Mission map grouped by GPAS 5 Steps ---------- */}
+        <section className="mb-8">
+          <div className="flex items-end justify-between mb-4">
+            <div>
+              <h2 className="font-display text-xl font-semibold">แผนที่ภารกิจ</h2>
+              <p className="text-xs text-[var(--color-ink-dim)]">GPAS 5 Steps × 3R — ทำตามลำดับ ได้ 60% ขึ้นไปจึงปลดล็อกขั้นถัดไป</p>
             </div>
-            <div className="flex-1">
-              <p className="font-display font-medium">{profile.preTest ? 'แบบประเมินหลังเรียน (Post-test)' : 'แบบประเมินก่อนเรียน (Pre-test)'}</p>
-              <p className="text-xs text-[var(--color-ink-dim)]">
-                {profile.preTest
-                  ? 'ทำเมื่อพร้อม เพื่อดูว่าทักษะของเธอพัฒนาไปแค่ไหนหลังผจญภัย'
-                  : 'ทำก่อนเริ่มผจญภัย เพื่อวัดพื้นฐานทักษะตั้งต้นของเธอ'}
-              </p>
-            </div>
-            <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-          </button>
-        )}
-
-        {profile.postTest && (
-          <button
-            onClick={() => navigate('/survey')}
-            className="w-full flex items-center gap-4 rounded-xl p-4 border mb-8 text-left transition-transform hover:scale-[1.01]"
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-surface-3)' }}
-          >
-            <div
-              className="w-12 h-12 rounded-full flex items-center justify-center text-2xl shrink-0"
-              style={{ background: 'rgba(94,234,212,0.12)', border: '2px solid var(--color-mint)' }}
-            >
-              🌟
-            </div>
-            <div className="flex-1">
-              <p className="font-display font-medium">แบบสำรวจความพึงพอใจ</p>
-              <p className="text-xs text-[var(--color-ink-dim)]">บอกความรู้สึกของเธอที่มีต่อ Coding for Green Life ให้ครูฟังหน่อย</p>
-            </div>
-            <span className="text-[var(--color-ink-dim)] shrink-0">→</span>
-          </button>
-        )}
-
-        <GreenCityBanner />
-
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="font-display text-xl font-semibold sr-only">GREEN CITY</h2>
-            <p className="text-sm text-[var(--color-ink-dim)]">
-              ผ่านแล้ว {completedCount} / {MISSIONS.length} ภารกิจ
+            <p className="font-display text-sm shrink-0">
+              <span className="text-[var(--color-gold)] font-bold text-lg">{completedCount}</span>
+              <span className="text-[var(--color-ink-dim)]"> / {MISSIONS.length}</span>
             </p>
           </div>
-          {profile.badges.length > 0 && (
-            <div className="flex -space-x-2">
-              {profile.badges.slice(-4).map((b) => (
-                <div
-                  key={b.id}
-                  title={b.name}
-                  className="w-9 h-9 rounded-full flex items-center justify-center bg-[var(--color-surface-2)] border-2 border-[var(--color-bg)]"
-                >
-                  {b.icon}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
 
-        <div className="relative flex flex-col gap-10 py-4">
-          <div
-            className="absolute left-1/2 top-0 bottom-0 w-px -translate-x-1/2 hidden sm:block"
-            style={{ background: 'var(--color-surface-3)' }}
-            aria-hidden
-          />
-          {MISSIONS.map((mission, i) => {
-            const state = profile.missions[mission.id]
-            return (
-              <MissionNode
-                key={mission.id}
-                mission={mission}
-                state={state}
-                align={ALIGN_PATTERN[i % ALIGN_PATTERN.length]}
-                onClick={() => {
-                  if (state.status === 'locked') return
-                  if (['m1', 'm2', 'm3', 'm4', 'm5', 'm6', 'm7'].includes(mission.id)) {
-                    navigate(`/mission/${mission.id}`)
-                  }
-                }}
-              />
-            )
-          })}
-        </div>
+          <div className="relative space-y-5">
+            {GPAS_STEPS.filter((g) => g.missions.length > 0).map((g) => (
+              <div key={g.key} className="relative pl-12">
+                <div className="absolute left-0 top-0 bottom-0 flex flex-col items-center" aria-hidden>
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-sm" style={{ background: `${g.color}22`, color: g.color, border: `1.5px solid ${g.color}` }}>
+                    {g.key}
+                  </div>
+                  <div className="flex-1 w-0.5 mt-1 rounded-full" style={{ background: `linear-gradient(${g.color}88, transparent)` }} />
+                </div>
+                <p className="text-sm font-medium mb-2 pt-1.5">
+                  <span style={{ color: g.color }}>{g.name}</span>
+                  <span className="text-[var(--color-ink-dim)] font-normal"> · {g.th}</span>
+                  <span className="text-[var(--color-ink-faint)] text-xs font-normal"> · 3R: {g.threeR}</span>
+                </p>
+                <div className="space-y-2.5">
+                  {g.missions.map((id) => {
+                    const mission = MISSIONS.find((m) => m.id === id)!
+                    const state = profile.missions[id] ?? { status: 'locked', bestScore: 0, attempts: 0 }
+                    return (
+                      <MissionNode
+                        key={id}
+                        mission={mission}
+                        state={state}
+                        accent={g.color}
+                        onClick={() => {
+                          if (state.status !== 'locked') navigate(`/mission/${id}`)
+                        }}
+                      />
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {/* S: Self-Regulating */}
+            {(() => {
+              const s = GPAS_STEPS.find((g) => g.key === 'S')!
+              return (
+                <div className="relative pl-12">
+                  <div className="absolute left-0 top-0" aria-hidden>
+                    <div className="w-9 h-9 rounded-xl flex items-center justify-center font-display font-bold text-sm" style={{ background: `${s.color}22`, color: s.color, border: `1.5px solid ${s.color}` }}>
+                      {s.key}
+                    </div>
+                  </div>
+                  <p className="text-sm font-medium mb-2 pt-1.5">
+                    <span style={{ color: s.color }}>{s.name}</span>
+                    <span className="text-[var(--color-ink-dim)] font-normal"> · {s.th}</span>
+                  </p>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                    <Tile icon="🧪" title="Coding Lab" text="ฝึกซ้ำ 7 เลเวล ไม่จำกัดครั้ง" color="#5EEAD4" onClick={() => navigate('/lab')} />
+                    <Tile icon="📁" title="Green Portfolio" text="รวมผลงาน เหรียญ คำมั่นสัญญา" color="#F4B942" onClick={() => navigate('/portfolio')} />
+                    <Tile
+                      icon="📝"
+                      title={profile.preTest ? (profile.postTest ? 'ผล Pre/Post-test' : 'Post-test') : 'Pre-test'}
+                      text={profile.preTest ? (profile.postTest ? 'ดูพัฒนาการของตัวเองด้านล่าง' : 'วัดผลหลังผจญภัย') : 'วัดพื้นฐานก่อนเริ่มภารกิจ'}
+                      color="#F2765C"
+                      onClick={() => {
+                        if (!profile.preTest) navigate('/assessment/pre')
+                        else if (!profile.postTest) navigate('/assessment/post')
+                        else document.getElementById('assessment-summary')?.scrollIntoView({ behavior: 'smooth' })
+                      }}
+                    />
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+        </section>
+
+        <DisciplineBadges profile={profile} compact />
+
+        {/* ---------- Community & creation ---------- */}
+        <section className="mb-8">
+          <h2 className="font-display text-xl font-semibold mb-3">สร้างสรรค์ & แบ่งปัน</h2>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            <Tile icon="🎨" title="Creator Studio" text="สร้างผลงานอิสระ ให้เพื่อน Feedback" color="#F4B942" onClick={() => navigate('/studio')} />
+            <Tile icon="👀" title="ผลงานเพื่อน" text="ดูและให้ดาว 6 ด้านอย่างสร้างสรรค์" color="#7DD3FC" onClick={() => navigate('/studio/browse')} />
+            <Tile icon="👥" title="เพื่อนไปถึงไหนแล้ว" text="เรียงตามชื่อ ไม่ใช่อันดับคะแนน" color="#9FB8AE" onClick={() => navigate('/progress')} />
+            {profile.postTest && (
+              <Tile icon="🌟" title="แบบสำรวจความพึงพอใจ" text="บอกความรู้สึกของเธอให้ครูฟัง" color="#5EEAD4" onClick={() => navigate('/survey')} />
+            )}
+          </div>
+        </section>
+
+        {profile.preTest && profile.postTest && (
+          <div id="assessment-summary">
+            <AssessmentSummary pre={profile.preTest} post={profile.postTest} />
+          </div>
+        )}
       </main>
     </div>
   )

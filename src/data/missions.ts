@@ -13,6 +13,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'ที่โรงเรียนมีขยะล้นถังทุกวัน แต่ไม่มีใครรู้ว่าขยะแบบไหนเยอะที่สุด และทำไม ภารกิจของเธอคือสวมบทบาทนักสืบสิ่งแวดล้อม เก็บหลักฐาน วิเคราะห์ข้อมูล แล้วสรุปสาเหตุที่แท้จริง',
     maxScore: 100,
+    icon: '🔍',
+    keyConcepts: ['ข้อมูล (Data) คือหลักฐาน — เก็บก่อน แล้วค่อยสรุป', 'ดูกราฟ: แท่งไหนสูงสุด = ปัญหาที่ควรแก้ก่อน', 'แยกขยะ 4 ประเภท: ทั่วไป · รีไซเคิล · อินทรีย์ · อันตราย'],
+    ecoLink: 'ก่อนแก้ปัญหาขยะ ต้องรู้ก่อนว่าขยะแบบไหนเยอะที่สุด — นี่คือการ Re-think',
+    practiceLabs: ['lab1'],
   },
   {
     id: 'm2',
@@ -26,6 +30,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'ก่อนจะแก้ปัญหาขยะด้วยโปรแกรม เธอต้องคิดเป็นขั้นตอนก่อน ห้ามรีบเขียนโค้ดทันที ลองจัดลำดับความคิดของเธอให้เป็นระบบก่อนว่าไปถึงคำตอบได้อย่างไร',
     maxScore: 100,
+    icon: '🧩',
+    keyConcepts: ['Decomposition = แตกปัญหาใหญ่เป็นส่วนย่อย', 'Pattern = หาสิ่งที่ซ้ำ ๆ · Abstraction = ตัดรายละเอียดที่ไม่จำเป็น', 'Algorithm = เรียงขั้นตอนให้ถูกลำดับ'],
+    ecoLink: 'การแยกขยะทั้งโรงเรียนดูยาก แต่ถ้าแตกเป็นขั้นตอนเล็ก ๆ ทุกคนทำได้',
+    practiceLabs: ['lab1', 'lab5'],
     unlockRequires: 'm1',
   },
   {
@@ -40,6 +48,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'ทีมงานเมืองต้องการโปรแกรมช่วยตัดสินใจในสถานการณ์จริง เธอต้องประกอบบล็อกคำสั่ง START, INPUT, PROCESS, IF, ELSE, OUTPUT, END ให้เป็น Algorithm ที่ทำงานได้ถูกต้อง',
     maxScore: 100,
+    icon: '🔀',
+    keyConcepts: ['วงรี = START/END · สี่เหลี่ยมด้านขนาน = INPUT/OUTPUT', 'สี่เหลี่ยมผืนผ้า = PROCESS (ประมวลผล)', 'ข้าวหลามตัด = IF (ถ้า...ให้ไปทาง ใช่/ไม่ใช่)'],
+    ecoLink: 'ถังขยะอัจฉริยะก็คิดแบบ IF-ELSE: ถ้าเป็นขวดพลาสติก → ถังรีไซเคิล',
+    practiceLabs: ['lab2', 'lab5'],
     unlockRequires: 'm2',
   },
   {
@@ -54,6 +66,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'โปรแกรมของทีมงานเมืองเริ่มมีปัญหา ผลลัพธ์ไม่ตรงกับที่ควรจะเป็น เธอต้อง READ → ANALYZE → FIND BUG → FIX → RUN → REFLECT เพื่อกู้ระบบให้กลับมาทำงานถูกต้อง',
     maxScore: 100,
+    icon: '🐞',
+    keyConcepts: ['บั๊ก (Bug) = จุดที่โปรแกรมทำงานไม่ตรงที่ตั้งใจ', 'ขั้นตอน: READ → ANALYZE → FIND BUG → FIX → RUN', 'ผิดพลาดไม่ใช่ความล้มเหลว — คือข้อมูลให้แก้ไข'],
+    ecoLink: 'นักสืบบั๊กไม่ยอมแพ้ — เหมือนการแก้ปัญหาขยะที่ต้องลองแล้วปรับซ้ำ ๆ',
+    practiceLabs: ['lab6'],
     unlockRequires: 'm3',
   },
   {
@@ -68,6 +84,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'เมืองต้องการระบบคัดแยกขยะที่ทำงานเร็วและแม่นยำ ทดสอบฝีมือคัดแยกขยะให้ทันเวลา แล้วย้อนวิเคราะห์ว่าเกมนี้ใช้หลัก Algorithm อะไรบ้าง',
     maxScore: 100,
+    icon: '♻️',
+    keyConcepts: ['เกมตัดสินถูก/ผิดด้วยเงื่อนไข IF', 'ทุกครั้งที่ลาก = INPUT · ตรวจคำตอบ = PROCESS · คะแนน = OUTPUT', 'ความเร็วเพิ่มขึ้นตามเลเวล = ตัวแปร (Variable)'],
+    ecoLink: 'ถ้าคัดแยกถูกตั้งแต่ต้นทาง ขยะรีไซเคิลจะไม่ถูกปนเปื้อน',
+    practiceLabs: ['lab2'],
     unlockRequires: 'm4',
   },
   {
@@ -82,6 +102,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'ถึงเวลาลงมือเขียนโปรแกรมจริงแล้ว! ประกอบบล็อกโค้ด SET, FOR EACH, IF-ELSE, และ OUTPUT ให้เป็นโปรแกรมที่ทำงานถูกต้อง แล้วกด RUN เพื่อดูผลลัพธ์จริงจากข้อมูลขยะของเมือง',
     maxScore: 100,
+    icon: '💻',
+    keyConcepts: ['SET = สร้างตัวแปรเก็บค่า', 'FOR EACH = วนทำซ้ำกับข้อมูลทุกชิ้น', 'IF-ELSE = ตัดสินใจ · OUTPUT = แสดงผล'],
+    ecoLink: 'โปรแกรมนับขยะช่วยให้โรงเรียนรู้ว่ามาตรการลดขยะได้ผลจริงหรือไม่',
+    practiceLabs: ['lab3', 'lab4'],
     unlockRequires: 'm5',
   },
   {
@@ -96,6 +120,10 @@ export const MISSIONS: MissionDef[] = [
     storyIntro:
       'ภารกิจสุดท้าย! นำทุกทักษะที่เรียนมารวมกัน ตั้งแต่สำรวจปัญหาจนถึงนำเสนอผลงาน สร้างสรรค์เกมสิ่งแวดล้อมของตัวเองครบ 12 ขั้นตอนแบบนักพัฒนาเกมมืออาชีพ',
     maxScore: 100,
+    icon: '🎮',
+    keyConcepts: ['ทำทีละตอน 4 ตอน — ระบบบันทึกให้อัตโนมัติ ทำต่อคาบหน้าได้', 'ใช้ทุกทักษะ: ปัญหา → อัลกอริทึม → โค้ด → ทดสอบ → ปรับปรุง', 'เกมที่ดีต้องช่วยให้ผู้เล่นรักษ์โลกในชีวิตจริง'],
+    ecoLink: 'เกมของเธอคือสื่อรณรงค์ — ชวนเพื่อนเปลี่ยนพฤติกรรมเพื่อสิ่งแวดล้อม',
+    practiceLabs: ['lab7'],
     unlockRequires: 'm6',
   },
 ]
@@ -125,4 +153,24 @@ export function xpToNextLevel(xp: number): { next: GreenHeroLevel | null; remain
   const span = next.minXp - prev.minXp
   const progressed = xp - prev.minXp
   return { next: next.level, remaining: next.minXp - xp, pct: Math.round((progressed / span) * 100) }
+}
+
+// GPAS 5 Steps × 3R — the learning route the platform is built on.
+export const GPAS_STEPS: {
+  key: string
+  name: string
+  th: string
+  threeR: string
+  missions: string[]
+  color: string
+}[] = [
+  { key: 'G', name: 'Gathering', th: 'รวบรวมข้อมูลปัญหา', threeR: 'Re-think', missions: ['m1'], color: '#7DD3FC' },
+  { key: 'P', name: 'Processing', th: 'คิดวิเคราะห์ ออกแบบอัลกอริทึม', threeR: 'Re-form', missions: ['m2', 'm3'], color: '#5EEAD4' },
+  { key: 'A1', name: 'Applying 1', th: 'ลงมือเขียนโปรแกรม แก้บั๊ก', threeR: 'Re-form → Responsibility', missions: ['m4', 'm5', 'm6'], color: '#8FD694' },
+  { key: 'A2', name: 'Applying 2', th: 'สร้างสรรค์ผลงาน นำเสนอ', threeR: 'Responsibility', missions: ['m7'], color: '#F4B942' },
+  { key: 'S', name: 'Self-Regulating', th: 'สะท้อนคิด มีวินัย รักษ์โลก', threeR: 'Responsibility', missions: [], color: '#F2765C' },
+]
+
+export function gpasOfMission(missionId: string) {
+  return GPAS_STEPS.find((s) => s.missions.includes(missionId))
 }

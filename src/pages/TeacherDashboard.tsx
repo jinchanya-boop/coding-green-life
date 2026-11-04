@@ -6,8 +6,9 @@ import { RubricClassSummary } from '../components/RubricClassSummary'
 import { ClassAnalytics } from '../components/ClassAnalytics'
 import { InterventionAlerts } from '../components/InterventionAlerts'
 import { SatisfactionSummary } from '../components/SatisfactionSummary'
+import { HabitsClassSummary } from '../components/HabitsClassSummary'
 import { SKILL_LABEL } from '../data/assessmentContent'
-import type { AssessmentSkill } from '../types'
+import type { AssessmentSkill, GreenHabits } from '../types'
 import { useNavigate } from 'react-router-dom'
 
 interface StudentRow {
@@ -23,6 +24,7 @@ interface StudentRow {
   missions: Record<string, { status: string; bestScore: number; attempts: number }>
   pre_test?: { scoreBySkill: Record<string, { correct: number; total: number }>; totalScore: number; maxScore: number } | null
   post_test?: { scoreBySkill: Record<string, { correct: number; total: number }>; totalScore: number; maxScore: number } | null
+  green_habits?: GreenHabits | null
   updated_at: string
 }
 
@@ -77,7 +79,7 @@ function getLocalData() {
         if (!p.id) continue;
         s.push({
           id: p.id, student_code: p.studentCode || '', name: p.name || '', class_name: p.className || '', avatar: p.avatar || 'fern',
-          xp: p.xp || 0, level: p.level || 1, green_energy: p.greenEnergy || 0, badges: p.badges || [], missions: p.missions || {}, pre_test: p.preTest || null, post_test: p.postTest || null, updated_at: p.createdAt || new Date().toISOString()
+          xp: p.xp || 0, level: p.level || 1, green_energy: p.greenEnergy || 0, badges: p.badges || [], missions: p.missions || {}, pre_test: p.preTest || null, post_test: p.postTest || null, green_habits: p.habits || null, updated_at: p.createdAt || new Date().toISOString()
         });
         if (p.attempts) { p.attempts.forEach((att: any) => a.push({ student_id: p.id, mission_id: att.missionId, attempt_number: att.attemptNumber, score: att.score, max_score: att.maxScore, correct_count: att.correctCount, wrong_count: att.wrongCount, error_types: att.errorTypes || [], time_seconds: att.timeSeconds || 0, completed_at: att.completedAt || new Date().toISOString() })); }
         if (p.reflections) { p.reflections.forEach((ref: any) => r.push({ student_id: p.id, mission_id: ref.missionId, learned: ref.learned, problem: ref.problem, solution: ref.solution, mistake: ref.mistake, improve: ref.improve, real_life_use: ref.realLifeUse, created_at: ref.createdAt || new Date().toISOString() })); }
@@ -312,6 +314,7 @@ const exportReflectionsCsv = () => {
             <InterventionAlerts students={students} />
             <RubricClassSummary rows={rubricRows} />
             <SatisfactionSummary surveys={surveys} students={students} />
+            <HabitsClassSummary students={students} />
 
             <div className="rounded-xl border border-[var(--color-surface-3)] overflow-hidden" style={{ background: 'var(--color-surface)' }}>
               <table className="w-full text-sm">

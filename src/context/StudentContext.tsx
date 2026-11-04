@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { AvatarId, Badge, LabLevelState, MissionAttempt, Reflection, StudentProfile, AssessmentSkill } from '../types'
+import type { AvatarId, Badge, LabLevelState, MissionAttempt, Reflection, StudentProfile, AssessmentSkill, GreenHabits } from '../types'
 import { MISSIONS, getHeroLevel } from '../data/missions'
-import { syncStudent, fetchStudentByName, fetchStudentByCode, supabaseEnabled, syncAttempt, syncReflection } from '../lib/supabase';
+import { syncStudent, syncHabits, fetchStudentByName, fetchStudentByCode, supabaseEnabled, syncAttempt, syncReflection } from '../lib/supabase';
+import { CHECK_IN_ENERGY, ECO_ACTION_ENERGY, didEcoActionToday, habitsOf, todayKey } from '../data/greenHabits'
 import { LAB_LEVELS } from '../data/codingLab'
 import { loadActiveProfile, newId, saveProfile } from '../lib/storage'
 
@@ -17,6 +18,10 @@ interface StudentContextValue {
   ) => void
   recordLabLevel: (levelId: string, fraction: number) => void
   recordAssessment: (type: 'pre' | 'post', scoreBySkill: Record<AssessmentSkill, { correct: number; total: number }>) => void
+  checkInToday: () => boolean
+  logEcoAction: (actionId: string, note: string) => boolean
+  savePledge: (pledgeIds: string[]) => void
+  completeTutorial: () => void
   heroLevelName: string
   isMissionUnlocked: (missionId: string) => boolean
   resetProfile: () => void
@@ -48,25 +53,29 @@ function withLabDefaults(p: StudentProfile): StudentProfile {
 }
 
 export function StudentProvider({ children }: { children: ReactNode }) {
-  const [profile, setProfile] = useState<StudentProfile | null>(null)
+  // Load synchronously so the very first render already knows who's logged in.
+  // (Loading in an effect made RequireProfile redirect every page refresh —
+  // e.g. reloading a mission — back to the world map.)
+  const [profile, setProfile] = useState<StudentProfile | null>(() => {
+    const loaded = loadActiveProfile()
+    return loaded ? withLabDefaults(loaded) : null
+  })
 
   useEffect(() => {
-    const loaded = loadActiveProfile()
-    const withDefaults = loaded ? withLabDefaults(loaded) : null
-    setProfile(withDefaults)
     // One-time backfill: a profile created back when Supabase wasn't
     // configured yet only ever lived in this browser's localStorage. Now
     // that Supabase is available, push it up so it shows in Class Progress
     // and the Teacher Dashboard without the student needing to do anything.
-    if (withDefaults && supabaseEnabled) {
-      void syncStudent(withDefaults)
+    if (profile && supabaseEnabled) {
+      void syncStudent(profile).then(() => syncHabits(profile))
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const persist = (p: StudentProfile) => {
     setProfile(p)
     saveProfile(p)
-    void syncStudent(p)
+    void syncStudent(p).then(() => syncHabits(p))
   }
 
   const createProfile = async (name: string, className: string, avatar: AvatarId) => {
@@ -108,6 +117,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
           reflections: [],
           preTest: row.pre_test || undefined,
           postTest: row.post_test || undefined,
+          habits: row.green_habits || undefined,
           createdAt: row.created_at,
         };
         persist(p);
@@ -173,6 +183,9 @@ export function StudentProvider({ children }: { children: ReactNode }) {
           codingLab: row.coding_lab || initialLabMap(),
           attempts: [],
           reflections: [],
+          preTest: row.pre_test || undefined,
+          postTest: row.post_test || undefined,
+          habits: row.green_habits || undefined,
           createdAt: row.created_at,
         };
         persist(p);
@@ -312,6 +325,46 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     persist(updated)
   }
 
+  // ---- Green Habits -------------------------------------------------------
+  const updateHabits = (fn: (h: GreenHabits) => GreenHabits, energyGain = 0) => {
+    if (!profile) return
+    const next: StudentProfile = {
+      ...profile,
+      greenEnergy: profile.greenEnergy + energyGain,
+      habits: fn(habitsOf(profile)),
+    }
+    persist(next)
+  }
+
+  /** Returns false if already checked in today. */
+  const checkInToday = () => {
+    if (!profile) return false
+    const h = habitsOf(profile)
+    const t = todayKey()
+    if (h.checkInDays.includes(t)) return false
+    updateHabits((cur) => ({ ...cur, checkInDays: [...cur.checkInDays, t] }), CHECK_IN_ENERGY)
+    return true
+  }
+
+  /** One real-life eco action per day. Returns false if rejected. */
+  const logEcoAction = (actionId: string, note: string) => {
+    if (!profile) return false
+    const h = habitsOf(profile)
+    if (didEcoActionToday(h)) return false
+    const entry = { id: newId(), actionId, note: note.trim(), date: todayKey(), createdAt: new Date().toISOString() }
+    updateHabits((cur) => ({ ...cur, ecoActions: [...cur.ecoActions, entry] }), ECO_ACTION_ENERGY)
+    return true
+  }
+
+  const savePledge = (pledgeIds: string[]) => {
+    // also closes the orientation — both must land in one persist() call
+    updateHabits((cur) => ({ ...cur, pledgeIds, tutorialDone: true, pledgeAt: cur.pledgeAt ?? new Date().toISOString() }))
+  }
+
+  const completeTutorial = () => {
+    updateHabits((cur) => ({ ...cur, tutorialDone: true }))
+  }
+
   const resetProfile = () => {
     localStorage.removeItem('cgl_active_student_id')
     setProfile(null)
@@ -322,7 +375,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
   return (
     <StudentContext.Provider
       value={{ profile, createProfile,
-    loginWithCode, recordMissionResult, recordLabLevel, recordAssessment, heroLevelName, isMissionUnlocked, resetProfile }}
+    loginWithCode, recordMissionResult, recordLabLevel, recordAssessment, checkInToday, logEcoAction, savePledge, completeTutorial, heroLevelName, isMissionUnlocked, resetProfile }}
     >
       {children}
     </StudentContext.Provider>

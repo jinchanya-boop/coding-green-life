@@ -53,6 +53,26 @@ export interface AssessmentResult {
   takenAt: string
 }
 
+// ---------------------------------------------------------------------------
+// Green Habits: evidence for objective 2.2 / target 3.1.2 (discipline +
+// environmental responsibility). Everything is self-paced and student-owned.
+// ---------------------------------------------------------------------------
+export interface EcoActionLog {
+  id: string
+  actionId: string
+  note: string
+  date: string // YYYY-MM-DD (local)
+  createdAt: string
+}
+
+export interface GreenHabits {
+  tutorialDone?: boolean
+  pledgeIds: string[]
+  pledgeAt?: string
+  checkInDays: string[] // YYYY-MM-DD (local), unique
+  ecoActions: EcoActionLog[]
+}
+
 export interface StudentProfile {
   id: string
   studentCode: string
@@ -69,6 +89,7 @@ export interface StudentProfile {
   reflections: Reflection[]
   preTest?: AssessmentResult
   postTest?: AssessmentResult
+  habits?: GreenHabits
   createdAt: string
 }
 
@@ -92,4 +113,11 @@ export interface MissionDef {
   storyIntro: string
   maxScore: number
   unlockRequires?: string
+  /** 3 short "what you need to know" bullets shown before/while playing */
+  keyConcepts?: string[]
+  /** One line linking the coding concept to a real environmental behaviour */
+  ecoLink?: string
+  /** Coding Lab levels to recommend when the student is stuck on this mission */
+  practiceLabs?: string[]
+  icon?: string
 }

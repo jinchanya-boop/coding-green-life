@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MissionShell } from '../components/MissionShell'
 import { Mascot } from '../components/Mascot'
@@ -8,14 +8,65 @@ import { useStudent } from '../context/StudentContext'
 
 const mission = MISSIONS.find((m) => m.id === 'm7')!
 
+// Mission 7 is long (12 steps) — the Best Practice report found it often
+// didn't fit in one period. Split into 4 chapters and autosave a draft so a
+// student can stop after any chapter and pick up next class.
+const CHAPTERS: { title: string; icon: string; from: number; to: number }[] = [
+  { title: 'ค้นหาปัญหา', icon: '🔍', from: 0, to: 2 },
+  { title: 'ออกแบบความคิด', icon: '🧠', from: 3, to: 5 },
+  { title: 'สร้างเกม', icon: '🎮', from: 6, to: 8 },
+  { title: 'ปรับปรุง & นำเสนอ', icon: '🏆', from: 9, to: 11 },
+]
+const chapterOf = (stepIndex: number) => Math.max(0, CHAPTERS.findIndex((c) => stepIndex >= c.from && stepIndex <= c.to))
+
+interface Draft {
+  stepIndex: number
+  answers: CreatorAnswers
+  savedAt: string
+}
+const draftKey = (studentId: string) => `cgl_m7_draft_${studentId}`
+function loadDraft(studentId: string | undefined): Draft | null {
+  if (!studentId) return null
+  try {
+    const raw = localStorage.getItem(draftKey(studentId))
+    if (!raw) return null
+    const d = JSON.parse(raw) as Draft
+    return { ...d, answers: { ...EMPTY_ANSWERS, ...d.answers } }
+  } catch {
+    return null
+  }
+}
+
 export default function Mission7GameCreator() {
   const navigate = useNavigate()
-  const { recordMissionResult } = useStudent()
+  const { recordMissionResult, profile } = useStudent()
+  const [draft] = useState(() => loadDraft(profile?.id))
   const [started, setStarted] = useState(false)
   const [stepIndex, setStepIndex] = useState(0)
   const [answers, setAnswers] = useState<CreatorAnswers>(EMPTY_ANSWERS)
   const [startedAt] = useState(() => Date.now())
   const [done, setDone] = useState(false)
+  const [chapterBreak, setChapterBreak] = useState<number | null>(null)
+
+  // autosave on every change once the student has started
+  useEffect(() => {
+    if (!started || done || !profile) return
+    const d: Draft = { stepIndex, answers, savedAt: new Date().toISOString() }
+    localStorage.setItem(draftKey(profile.id), JSON.stringify(d))
+  }, [started, done, stepIndex, answers, profile])
+
+  const resumeDraft = () => {
+    if (!draft) return
+    setAnswers(draft.answers)
+    setStepIndex(Math.min(draft.stepIndex, CREATOR_STEPS.length - 1))
+    setStarted(true)
+  }
+  const startFresh = () => {
+    if (profile) localStorage.removeItem(draftKey(profile.id))
+    setAnswers(EMPTY_ANSWERS)
+    setStepIndex(0)
+    setStarted(true)
+  }
 
   const step = CREATOR_STEPS[stepIndex]
   const isLastStep = stepIndex === CREATOR_STEPS.length - 1
@@ -82,9 +133,13 @@ export default function Mission7GameCreator() {
           realLifeUse: answers.goal,
         }
       )
+      if (profile) localStorage.removeItem(draftKey(profile.id))
       setDone(true)
     } else {
+      const cur = chapterOf(stepIndex)
       setStepIndex((i) => i + 1)
+      if (CHAPTERS[cur]?.to === stepIndex) setChapterBreak(cur)
+      window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
 
@@ -334,19 +389,76 @@ export default function Mission7GameCreator() {
     return (
       <MissionShell mission={mission}>
         <div className="space-y-5">
-          <Mascot mood="idle" message="ถึงเวลาสร้างเกมสิ่งแวดล้อมของตัวเองแล้ว! เราจะไปทีละขั้นด้วยกัน ครบ 12 ขั้นตอนเหมือนนักพัฒนาเกมมืออาชีพ" />
+          <Mascot mood="idle" message="ถึงเวลาสร้างเกมสิ่งแวดล้อมของตัวเองแล้ว! เราแบ่งเป็น 4 ตอน ทำทีละตอนได้ ระบบบันทึกให้อัตโนมัติ คาบหน้ามาทำต่อได้เลย" />
           <p className="text-sm leading-relaxed text-[var(--color-ink-dim)]">{mission.storyIntro}</p>
-          <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-            <p className="text-sm font-medium mb-1">เป้าหมายการเรียนรู้</p>
-            <p className="text-sm text-[var(--color-ink-dim)]">{mission.learningGoal}</p>
+          <div className="grid grid-cols-2 gap-2.5">
+            {CHAPTERS.map((c, i) => {
+              const reached = draft ? draft.stepIndex > c.to : false
+              return (
+                <div key={c.title} className="glass rounded-2xl p-3.5">
+                  <p className="text-2xl">{c.icon}</p>
+                  <p className="text-[11px] text-[var(--color-ink-faint)] mt-1">
+                    ตอนที่ {i + 1} · ขั้น {c.from + 1}-{c.to + 1}
+                  </p>
+                  <p className="text-sm font-medium">
+                    {c.title} {reached && <span className="text-[var(--color-mint)]">✓</span>}
+                  </p>
+                </div>
+              )
+            })}
           </div>
-          <button
-            onClick={() => setStarted(true)}
-            className="w-full rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)]"
-            style={{ background: 'var(--color-mint)' }}
-          >
-            เริ่มสร้างเกม!
-          </button>
+          {draft ? (
+            <div className="space-y-2">
+              <button onClick={resumeDraft} className="btn-primary w-full rounded-xl py-3">
+                ▶ ทำต่อจากขั้นที่ {Math.min(draft.stepIndex, CREATOR_STEPS.length - 1) + 1} (ตอนที่{' '}
+                {chapterOf(Math.min(draft.stepIndex, CREATOR_STEPS.length - 1)) + 1})
+              </button>
+              <p className="text-center text-[11px] text-[var(--color-ink-faint)]">
+                บันทึกล่าสุด {new Date(draft.savedAt).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}
+              </p>
+              <button
+                onClick={() => {
+                  if (window.confirm('เริ่มใหม่ทั้งหมด? คำตอบที่บันทึกไว้จะหายไป')) startFresh()
+                }}
+                className="btn-ghost w-full rounded-xl py-2.5 text-sm"
+              >
+                เริ่มใหม่ตั้งแต่ต้น
+              </button>
+            </div>
+          ) : (
+            <button onClick={startFresh} className="btn-primary w-full rounded-xl py-3">
+              เริ่มสร้างเกม!
+            </button>
+          )}
+        </div>
+      </MissionShell>
+    )
+  }
+
+  if (chapterBreak !== null) {
+    const c = CHAPTERS[chapterBreak]
+    const nextC = CHAPTERS[chapterBreak + 1]
+    return (
+      <MissionShell mission={mission}>
+        <div className="text-center space-y-5 py-8 pop-in">
+          <div className="text-5xl float-y">{c.icon}</div>
+          <p className="font-display text-2xl font-semibold">
+            จบตอนที่ {chapterBreak + 1}: {c.title} แล้ว!
+          </p>
+          <p className="text-sm text-[var(--color-ink-dim)]">💾 บันทึกงานให้อัตโนมัติแล้ว — ทำต่อเลยก็ได้ หรือพักไว้แล้วกลับมาทำต่อคาบหน้า</p>
+          <div className="flex justify-center gap-2">
+            {CHAPTERS.map((_, i) => (
+              <div key={i} className="h-2 w-12 rounded-full" style={{ background: i <= chapterBreak ? 'var(--color-mint)' : 'var(--color-surface-3)' }} />
+            ))}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button onClick={() => setChapterBreak(null)} className="btn-primary rounded-xl px-6 py-3">
+              ทำตอนที่ {chapterBreak + 2}: {nextC?.title} →
+            </button>
+            <button onClick={() => navigate('/world')} className="btn-ghost rounded-xl px-6 py-3 text-sm">
+              พักไว้ กลับ Green City
+            </button>
+          </div>
         </div>
       </MissionShell>
     )
@@ -378,14 +490,21 @@ export default function Mission7GameCreator() {
       <div className="space-y-5">
         <div>
           <div className="flex items-center justify-between text-xs text-[var(--color-ink-dim)] mb-1.5">
-            <span>ขั้นที่ {step.order} / {CREATOR_STEPS.length}</span>
-            <span>{Math.round((stepIndex / (CREATOR_STEPS.length - 1)) * 100)}%</span>
+            <span>
+              ตอนที่ {chapterOf(stepIndex) + 1}: {CHAPTERS[chapterOf(stepIndex)].title} · ขั้นที่ {step.order} / {CREATOR_STEPS.length}
+            </span>
+            <span className="text-[var(--color-mint)] shrink-0">💾 บันทึกอัตโนมัติ</span>
           </div>
-          <div className="h-2 rounded-full bg-[var(--color-surface-2)] overflow-hidden">
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{ width: `${(stepIndex / (CREATOR_STEPS.length - 1)) * 100}%`, background: 'var(--color-mint)' }}
-            />
+          <div className="grid grid-cols-4 gap-1.5">
+            {CHAPTERS.map((c, i) => {
+              const span = c.to - c.from + 1
+              const filled = stepIndex > c.to ? span : stepIndex < c.from ? 0 : stepIndex - c.from
+              return (
+                <div key={c.title} className="h-2 rounded-full bg-[var(--color-surface-2)] overflow-hidden" title={`ตอนที่ ${i + 1}: ${c.title}`}>
+                  <div className="h-full rounded-full transition-all duration-300" style={{ width: `${(filled / span) * 100}%`, background: 'var(--color-mint)' }} />
+                </div>
+              )
+            })}
           </div>
         </div>
 
@@ -406,12 +525,7 @@ export default function Mission7GameCreator() {
               ← ย้อนกลับ
             </button>
           )}
-          <button
-            onClick={handleNext}
-            disabled={!canProceed()}
-            className="flex-1 rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)] disabled:opacity-40"
-            style={{ background: 'var(--color-mint)' }}
-          >
+          <button onClick={handleNext} disabled={!canProceed()} className="btn-primary flex-1 rounded-xl py-3">
             {isLastStep ? 'ส่งผลงาน 🏆' : 'ถัดไป →'}
           </button>
         </div>

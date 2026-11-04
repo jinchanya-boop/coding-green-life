@@ -154,3 +154,12 @@ alter table satisfaction_survey enable row level security;
 
 drop policy if exists "allow all satisfaction_survey" on satisfaction_survey;
 create policy "allow all satisfaction_survey" on satisfaction_survey for all using (true) with check (true);
+
+-- ============================================================
+-- Phase: Green Habits (discipline + environmental responsibility)
+-- Check-ins, Green Pledge and real-life eco actions per student.
+-- Safe to re-run. The app keeps working without this column — it just
+-- won't show habits in the Teacher Dashboard until you run it.
+-- ============================================================
+
+alter table students add column if not exists green_habits jsonb;
