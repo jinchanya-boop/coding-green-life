@@ -4,7 +4,8 @@ import { MissionShell } from '../components/MissionShell'
 import { ReflectionForm, type ReflectionAnswers } from '../components/ReflectionForm'
 import { OrderingActivity } from '../components/OrderingActivity'
 import { Mascot } from '../components/Mascot'
-import { GreenPatrolGame } from '../components/GreenPatrolGame'
+import { PatrolGame } from '../components/PatrolGame'
+import { RobotRouteGame } from '../components/RobotRouteGame'
 import { MISSIONS } from '../data/missions'
 import {
   ABSTRACTION_QUESTIONS,
@@ -19,7 +20,7 @@ const mission = MISSIONS.find((m) => m.id === 'm2')!
 const OPTION_COLORS = ['#5EEAD4', '#F4B942', '#8FD694', '#38BDF8']
 const OPTION_ICONS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣']
 
-type Stage = 'intro' | 'decomposition' | 'bonus1' | 'pattern' | 'bonus2' | 'abstraction' | 'bonus3' | 'algorithm' | 'reflect' | 'done'
+type Stage = 'intro' | 'decomposition' | 'bonus1' | 'pattern' | 'bonus2' | 'abstraction' | 'bonus3' | 'algorithm' | 'bonus4' | 'reflect' | 'done'
 
 export default function Mission2ThinkBeforeCode() {
   const navigate = useNavigate()
@@ -81,7 +82,6 @@ export default function Mission2ThinkBeforeCode() {
     const algoScore = algoF * 40
     const score = Math.round(decompScore + patternScore + abstractionScore + algoScore)
     setFinalScore(score)
-    setStage('reflect')
   }
 
   const handleReflectionSubmit = (answers: ReflectionAnswers) => {
@@ -149,7 +149,8 @@ export default function Mission2ThinkBeforeCode() {
       )}
 
       {stage === 'bonus1' && (
-        <GreenPatrolGame
+        <PatrolGame
+          round={1}
           onComplete={(bonus) => {
             setBonusTotal((t) => t + bonus)
             setStage('pattern')
@@ -233,7 +234,8 @@ export default function Mission2ThinkBeforeCode() {
       )}
 
       {stage === 'bonus2' && (
-        <GreenPatrolGame
+        <PatrolGame
+          round={2}
           onComplete={(bonus) => {
             setBonusTotal((t) => t + bonus)
             setStage('abstraction')
@@ -300,7 +302,8 @@ export default function Mission2ThinkBeforeCode() {
       )}
 
       {stage === 'bonus3' && (
-        <GreenPatrolGame
+        <PatrolGame
+          round={3}
           onComplete={(bonus) => {
             setBonusTotal((t) => t + bonus)
             setStage('algorithm')
@@ -319,7 +322,25 @@ export default function Mission2ThinkBeforeCode() {
               finishAll(f)
             }}
           />
+          {algoFraction !== null && (
+            <button
+              onClick={() => setStage('bonus4')}
+              className="w-full rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)]"
+              style={{ background: 'var(--color-mint)' }}
+            >
+              ถัดไป → รอบโบนัส: เขียนเส้นทางให้หุ่นยนต์ 🤖
+            </button>
+          )}
         </div>
+      )}
+
+      {stage === 'bonus4' && (
+        <RobotRouteGame
+          onComplete={(bonus) => {
+            setBonusTotal((t) => t + bonus)
+            setStage('reflect')
+          }}
+        />
       )}
 
       {stage === 'reflect' && <ReflectionForm onSubmit={handleReflectionSubmit} />}
@@ -333,7 +354,7 @@ export default function Mission2ThinkBeforeCode() {
           </p>
           {bonusTotal > 0 && (
             <p className="text-xs" style={{ color: 'var(--color-gold)' }}>
-              🔨 เก็บคะแนนโบนัสจากรอบตีตุ่มขยะได้ {bonusTotal} แต้ม!
+              🎮 คะแนนโบนัสจาก Green Patrol ทั้ง 4 รอบ: {bonusTotal} แต้ม!
             </p>
           )}
           <button
