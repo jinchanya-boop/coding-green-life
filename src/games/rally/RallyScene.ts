@@ -385,8 +385,8 @@ export class RallyScene extends Phaser.Scene {
     this.hudProgress = this.add.text(20, 40, '', { fontFamily: FONT, fontSize: '14px', color: '#a7f3d0' }).setDepth(31)
     this.hudTaskIcon = this.add.image(W / 2 - 170, ARENA_TOP / 2, 'tangerine').setDisplaySize(40, 40).setDepth(31)
     this.hudTask = this.add.text(W / 2 - 142, ARENA_TOP / 2, '', { fontFamily: FONT, fontSize: '19px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0, 0.5).setDepth(31)
-    this.hudTimer = this.add.text(W - 18, 8, '', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(1, 0).setDepth(31)
-    this.hudPenalty = this.add.text(W - 18, 40, '', { fontFamily: FONT, fontSize: '14px', color: '#fda4af' }).setOrigin(1, 0).setDepth(31)
+    this.hudTimer = this.add.text(W - 62, 8, '', { fontFamily: FONT, fontSize: '26px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(1, 0).setDepth(31)
+    this.hudPenalty = this.add.text(W - 62, 40, '', { fontFamily: FONT, fontSize: '14px', color: '#fda4af' }).setOrigin(1, 0).setDepth(31)
     this.countdown = this.add
       .text(W / 2, H / 2 - 30, '', { fontFamily: FONT, fontSize: '120px', color: '#ffffff', fontStyle: 'bold', stroke: '#0f2a24', strokeThickness: 10 })
       .setOrigin(0.5)
