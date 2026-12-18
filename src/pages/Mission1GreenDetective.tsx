@@ -6,6 +6,7 @@ import { GreenCollectorGame, type CollectorResult } from '../components/GreenCol
 import { MISSIONS } from '../data/missions'
 import { ANALYSIS_QUESTIONS, CATEGORY_LABEL, WASTE_ITEMS, WEEKLY_DATA, type WasteCategory } from '../data/mission1Content'
 import { RewardUnlockCard } from '../components/RewardUnlockCard'
+import { AnswerFeedbackModal } from '../components/AnswerFeedbackModal'
 import { useStudent } from '../context/StudentContext'
 import { shuffleOptions } from '../lib/shuffle'
 
@@ -169,22 +170,14 @@ export default function Mission1GreenDetective() {
             </button>
           )}
           {analysisFeedback && (
-            <div
-              className="rounded-lg p-3.5 text-sm space-y-2"
-              style={{
-                background: analysisFeedback.correct ? 'rgba(94,234,212,0.12)' : 'rgba(242,118,92,0.12)',
-                color: analysisFeedback.correct ? 'var(--color-mint)' : 'var(--color-coral)',
-              }}
-            >
-              <p>{analysisFeedback.text}</p>
-              <button
-                onClick={nextAnalysis}
-                className="w-full rounded-lg py-2.5 font-display font-medium text-[var(--color-bg-deep)]"
-                style={{ background: 'var(--color-mint)' }}
-              >
-                ถัดไป →
-              </button>
-            </div>
+            <AnswerFeedbackModal
+              key={analysisIndex}
+              correct={analysisFeedback.correct}
+              explain={currentQ.explain}
+              correctAnswer={currentQ.options[currentQ.correctIndex]}
+              onNext={nextAnalysis}
+              nextLabel={analysisIndex + 1 < ANALYSIS_QUESTIONS.length ? 'ข้อต่อไป →' : 'ไปต่อ →'}
+            />
           )}
         </div>
       )}

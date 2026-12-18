@@ -854,3 +854,27 @@ grant execute on function teacher_login(text) to anon, authenticated;
 grant execute on function teacher_set_pin(text, text) to anon, authenticated;
 grant execute on function student_login(text, text) to anon, authenticated;
 grant execute on function class_roster(text) to anon, authenticated;
+
+-- ---------- Phase: teacher can wipe one student's progress ----------
+-- For accounts used for a demo/test by mistake. Keeps the login; the student starts from zero.
+create or replace function teacher_reset_progress(p_pin text, p_student_no text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare v_id uuid;
+begin
+  perform cgl_check_pin(p_pin);
+  select student_id into v_id from student_accounts where student_no = trim(p_student_no);
+  if v_id is null then raise exception 'ACCOUNT_NOT_FOUND'; end if;
+  delete from mission_attempts where student_id = v_id;
+  delete from reflections where student_id = v_id;
+  delete from peer_feedback where reviewer_student_id = v_id;
+  delete from projects where student_id = v_id;
+  delete from rubric_scores where student_id = v_id;
+  delete from satisfaction_survey where student_id = v_id;
+  update students set xp = 0, level = 1, green_energy = 0, badges = '[]', missions = '{}',
+    pre_test = null, post_test = null, green_habits = null, coding_lab = null, drafts = null, arcade = null,
+    updated_at = now()
+  where id = v_id;
+  -- sign the account out everywhere so no open tab re-uploads the old progress
+  delete from cgl_sessions where kind = 'student' and student_id = v_id;
+end $$;
+grant execute on function teacher_reset_progress(text, text) to anon, authenticated;

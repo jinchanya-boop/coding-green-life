@@ -461,6 +461,12 @@ export async function teacherResetPassword(pin: string, studentNo: string, passw
   const { error } = await supabase.rpc('teacher_reset_password', { p_pin: pin, p_student_no: studentNo, p_password: password })
   if (error) throw rpcError(error)
 }
+/** Wipe one student's progress (missions, tests, reflections, arcade…) but keep the login. */
+export async function teacherResetProgress(pin: string, studentNo: string) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('teacher_reset_progress', { p_pin: pin, p_student_no: studentNo })
+  if (error) throw rpcError(error)
+}
 export async function teacherDeleteAccount(pin: string, studentNo: string) {
   if (!supabase) return
   const { error } = await supabase.rpc('teacher_delete_account', { p_pin: pin, p_student_no: studentNo })

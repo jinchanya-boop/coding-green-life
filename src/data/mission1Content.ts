@@ -31,6 +31,8 @@ export interface AnalysisQuestion {
   prompt: string
   options: string[]
   correctIndex: number
+  /** เกร็ดความรู้ shown after answering */
+  explain: string
 }
 
 // Based on a simulated week of classroom waste-log data the student "collected" during the mission.
@@ -47,6 +49,7 @@ export const ANALYSIS_QUESTIONS: AnalysisQuestion[] = [
     prompt: 'จากข้อมูลขยะที่เก็บได้ 1 สัปดาห์ ขยะประเภทใดมีปริมาณมากที่สุด?',
     options: ['ขยะอินทรีย์', 'ขยะรีไซเคิล', 'ขยะทั่วไป', 'ขยะอันตราย'],
     correctIndex: 0,
+    explain: 'ขยะอินทรีย์มี 42 จาก 92 ชิ้น เกือบครึ่งหนึ่งของทั้งหมด! นักสืบข้อมูลจะอ่านตัวเลขจากกราฟก่อนสรุปเสมอ ไม่เดาเอาเอง',
   },
   {
     id: 'a2',
@@ -58,6 +61,7 @@ export const ANALYSIS_QUESTIONS: AnalysisQuestion[] = [
       'ไม่ต้องทำอะไร เพราะขยะอันตรายน้อยอยู่แล้ว',
     ],
     correctIndex: 0,
+    explain: 'แก้ที่ปัญหาใหญ่ที่สุดก่อนได้ผลมากที่สุด เศษอาหารนำไปทำปุ๋ยหมักหรือเลี้ยงไส้เดือนได้ การใช้ข้อมูลช่วยตัดสินใจแบบนี้เรียกว่า Data-driven ซึ่งโปรแกรมเมอร์ใช้กันจริงๆ',
   },
   {
     id: 'a3',
@@ -69,5 +73,6 @@ export const ANALYSIS_QUESTIONS: AnalysisQuestion[] = [
       'เพราะไม่มีเหตุผลพิเศษ',
     ],
     correctIndex: 0,
+    explain: 'ถ่านไฟฉายและหลอดไฟมีสารอันตราย เช่น ตะกั่ว แคดเมียม ปรอท ที่รั่วซึมลงดินและแหล่งน้ำได้ ต้องทิ้งลงถังสีแดงเท่านั้น ข้อมูลที่ "น้อย" จึงไม่ได้แปลว่า "ไม่สำคัญ"',
   },
 ]

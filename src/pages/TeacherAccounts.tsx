@@ -8,6 +8,7 @@ import {
   teacherDeleteAccount,
   teacherListAccounts,
   teacherResetPassword,
+  teacherResetProgress,
   teacherSetPin,
   teacherUpsertAccounts,
   type AccountInput,
@@ -213,6 +214,22 @@ export default function TeacherAccounts() {
     }
   }
 
+  const resetProgressOne = async (a: AccountRow) => {
+    const ok = window.confirm(
+      `ล้างความคืบหน้าทั้งหมดของ ${a.name} (${a.student_no})?\n\n` +
+        'จะลบ: ผลภารกิจ คะแนน Pre/Post-test คำตอบสะท้อนคิด ผลงาน ตั๋วเกม XP และเหรียญตรา\n' +
+        'ไม่ลบ: บัญชีและรหัสผ่าน (นักเรียนเข้าใช้ได้ตามเดิม เริ่มจากศูนย์)\n\n' +
+        'ย้อนกลับไม่ได้ — ถ้าเครื่องไหนยังล็อกอินบัญชีนี้อยู่ ให้กดออกจากระบบก่อน',
+    )
+    if (!ok) return
+    try {
+      await teacherResetProgress(pin, a.student_no)
+      alert(`ล้างความคืบหน้าของ ${a.name} เรียบร้อยแล้ว`)
+    } catch (e) {
+      alert((e as Error).message)
+    }
+  }
+
   const deleteOne = async (a: AccountRow) => {
     if (!window.confirm(`ลบบัญชีเข้าสู่ระบบของ ${a.name}?\n(ความคืบหน้าในเกมยังอยู่ สร้างบัญชีใหม่ด้วยชื่อเดิมจะผูกกลับได้)`)) return
     try {
@@ -392,6 +409,9 @@ export default function TeacherAccounts() {
                       {editable && (<>
                       <button onClick={() => void resetOne(a)} className="btn-ghost rounded-lg px-2.5 py-1 text-xs mr-1.5">
                         รีเซ็ตรหัส
+                      </button>
+                      <button onClick={() => void resetProgressOne(a)} className="btn-ghost rounded-lg px-2.5 py-1 text-xs mr-1.5">
+                        ล้างความคืบหน้า
                       </button>
                       <button onClick={() => void deleteOne(a)} className="rounded-lg px-2.5 py-1 text-xs" style={{ color: 'var(--color-coral)' }}>
                         ลบบัญชี
