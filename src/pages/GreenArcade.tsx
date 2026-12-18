@@ -98,7 +98,7 @@ export default function GreenArcade() {
         )}
       </header>
 
-      <main className="max-w-3xl mx-auto px-5 mt-5 relative z-10">
+      <main className={`${playing === 'runner' ? 'max-w-5xl' : 'max-w-3xl'} mx-auto px-5 mt-5 relative z-10`}>
         {playing && current && (
           <div className="pop-in">
             <p className="font-display font-semibold text-center mb-3">

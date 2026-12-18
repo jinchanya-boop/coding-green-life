@@ -5,6 +5,9 @@ import girlUrl from '../../assets/characters/green-girl.png'
 
 // Every Fluent 3D emoji picture, keyed by file name (e.g. "banana")
 const FLUENT = import.meta.glob('../../assets/games/fluent/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+// Kenney scenery (CC0), loaded with a "k_" prefix (e.g. "k_bush")
+const KENNEY = import.meta.glob('../../assets/games/kenney/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
+const DECOR_KEYS = ['k_bush', 'k_bush', 'k_fence', 'k_rock', 'k_sign', 'k_mushroomRed', 'k_plantPurple', 'deciduous_tree', 'evergreen_tree']
 
 export const W = 960
 export const H = 540
@@ -44,10 +47,13 @@ export class RunnerScene extends Phaser.Scene {
   private items!: Phaser.Physics.Arcade.Group
   private obstacles!: Phaser.Physics.Arcade.Group
   private layers: { sprite: Phaser.GameObjects.TileSprite; factor: number }[] = []
-  private clouds: Phaser.GameObjects.Image[] = []
   private decor: Phaser.GameObjects.Image[] = []
   private dust!: Phaser.GameObjects.Particles.ParticleEmitter
   private runTween?: Phaser.Tweens.Tween
+  private squashTween?: Phaser.Tweens.Tween
+  private baseScaleY = 1
+  private airTime = 0
+  private lastAir = 0
 
   private speed = START_SPEED
   private elapsed = 0
@@ -67,7 +73,7 @@ export class RunnerScene extends Phaser.Scene {
 
   // HUD
   private hudScore!: Phaser.GameObjects.Text
-  private hudHearts!: Phaser.GameObjects.Text
+  private hudHearts: Phaser.GameObjects.Image[] = []
   private hudCombo!: Phaser.GameObjects.Text
   private hudTargetIcon!: Phaser.GameObjects.Image
   private hudTargetText!: Phaser.GameObjects.Text
@@ -89,6 +95,7 @@ export class RunnerScene extends Phaser.Scene {
       const key = path.split('/').pop()!.replace('.png', '')
       this.load.image(key, url)
     }
+    for (const [path, url] of Object.entries(KENNEY)) this.load.image('k_' + path.split('/').pop()!.replace('.png', ''), url)
   }
 
   create() {
@@ -97,7 +104,8 @@ export class RunnerScene extends Phaser.Scene {
     this.buildBackground()
 
     // ground: grass + soil path, scrolls with the run
-    const groundTile = this.add.tileSprite(0, GROUND_Y, W, H - GROUND_Y, 'ground').setOrigin(0, 0).setDepth(5)
+    const groundTile = this.add.tileSprite(0, GROUND_Y, W, H - GROUND_Y, 'k_grassMid').setOrigin(0, 0).setDepth(5)
+    groundTile.setTileScale((H - GROUND_Y) / 128)
     this.layers.push({ sprite: groundTile, factor: 1 })
     this.ground = this.add.rectangle(W / 2, GROUND_Y + 40, W * 2, 80).setVisible(false)
     this.physics.add.existing(this.ground, true)
@@ -105,6 +113,7 @@ export class RunnerScene extends Phaser.Scene {
     // player: น้องกรีน
     this.player = this.physics.add.image(PLAYER_X, GROUND_Y - 60, 'girl').setDepth(10)
     this.player.setDisplaySize(84, 118)
+    this.baseScaleY = this.player.scaleY
     const body = this.player.body as Phaser.Physics.Arcade.Body
     body.setSize(150, 280).setOffset(40, 30)
     this.physics.add.collider(this.player, this.ground)
@@ -146,35 +155,6 @@ export class RunnerScene extends Phaser.Scene {
     g.generateTexture('dot', 16, 16)
     g.clear()
 
-    // sky gradient (canvas texture for a smooth gradient)
-    const sky = this.textures.createCanvas('sky', W, H)!
-    const ctx = sky.getContext()
-    const grad = ctx.createLinearGradient(0, 0, 0, H)
-    grad.addColorStop(0, '#7CC8F2')
-    grad.addColorStop(0.55, '#BFE8F5')
-    grad.addColorStop(1, '#E9F8EC')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, W, H)
-    sky.refresh()
-
-    // hills (two layers), drawn as smooth sine ridges so they tile seamlessly
-    const hills = (key: string, color: number, base: number, amp: number, waves: number) => {
-      g.clear()
-      g.fillStyle(color, 1)
-      g.beginPath()
-      g.moveTo(0, 220)
-      for (let x = 0; x <= W; x += 8) {
-        const y = base - amp * (0.6 * Math.sin((x / W) * Math.PI * 2 * waves) + 0.4 * Math.sin((x / W) * Math.PI * 2 * waves * 2 + 1))
-        g.lineTo(x, y)
-      }
-      g.lineTo(W, 220)
-      g.closePath()
-      g.fillPath()
-      g.generateTexture(key, W, 220)
-    }
-    hills('hills-far', 0xa8dcc0, 120, 40, 2)
-    hills('hills-near', 0x7cc79f, 150, 34, 3)
-
     // city skyline with lit windows, a wind turbine and solar roofs (Green City!)
     g.clear()
     let x = 0
@@ -197,37 +177,28 @@ export class RunnerScene extends Phaser.Scene {
     }
     g.generateTexture('city', W, 210)
 
-    // ground tile: grass strip + soil path with pebbles
-    g.clear()
-    g.fillStyle(0xd9b98c, 1).fillRect(0, 0, 128, H - GROUND_Y)
-    g.fillStyle(0x58b368, 1).fillRect(0, 0, 128, 16)
-    g.fillStyle(0x3f9a52, 1)
-    for (let i = 0; i < 128; i += 8) g.fillTriangle(i, 16, i + 4, 4 + (i % 3) * 2, i + 8, 16)
-    g.fillStyle(0xc4a174, 1).fillCircle(30, 46, 4).fillCircle(90, 64, 3).fillCircle(64, 34, 2)
-    g.fillStyle(0xead2ab, 1).fillRect(0, 26, 128, 3)
-    g.generateTexture('ground', 128, H - GROUND_Y)
     g.destroy()
   }
 
   private buildBackground() {
-    this.add.image(0, 0, 'sky').setOrigin(0, 0).setDepth(0)
-    this.add.image(W - 120, 96, 'sun').setDisplaySize(110, 110).setDepth(0.5)
-    for (let i = 0; i < 4; i++) {
-      const c = this.add.image(120 + i * 260, 60 + (i % 2) * 50, 'cloud').setDepth(1).setAlpha(0.95)
-      c.setDisplaySize(110 + (i % 2) * 40, (110 + (i % 2) * 40) * 0.75)
-      this.clouds.push(c)
-    }
-    const far = this.add.tileSprite(0, GROUND_Y - 200, W, 220, 'hills-far').setOrigin(0, 0).setDepth(2)
-    const city = this.add.tileSprite(0, GROUND_Y - 196, W, 210, 'city').setOrigin(0, 0).setDepth(2.5).setAlpha(0.9)
-    const near = this.add.tileSprite(0, GROUND_Y - 150, W, 220, 'hills-near').setOrigin(0, 0).setDepth(3)
-    this.layers.push({ sprite: far, factor: 0.12 }, { sprite: city, factor: 0.25 }, { sprite: near, factor: 0.45 })
+    // far: Kenney meadow with trees + clouds, scaled to fill the height
+    const bg = this.add.tileSprite(0, 0, W, H, 'k_bg_grass').setOrigin(0, 0).setDepth(0)
+    bg.setTileScale(H / 1024 + 0.08).setTilePosition(0, 40)
+    this.add.image(W - 120, 86, 'sun').setDisplaySize(100, 100).setDepth(0.5)
+    // Green City on the horizon (solar roofs + wind turbine), then two rolling hill layers
+    const city = this.add.tileSprite(0, GROUND_Y - 222, W, 210, 'city').setOrigin(0, 0).setDepth(1).setAlpha(0.4)
+    const far = this.add.tileSprite(0, GROUND_Y - 150, W, 200, 'k_hills_large').setOrigin(0, 0).setDepth(2).setTint(0x8fdcae)
+    far.setTileScale(0.5)
+    const near = this.add.tileSprite(0, GROUND_Y - 96, W, 140, 'k_hills').setOrigin(0, 0).setDepth(3).setTint(0x5fc27e)
+    near.setTileScale(0.6)
+    this.layers.push({ sprite: bg, factor: 0.05 }, { sprite: city, factor: 0.12 }, { sprite: far, factor: 0.25 }, { sprite: near, factor: 0.45 })
   }
 
   // --------------------------------------------------------------------- HUD
   private buildHud() {
     const panel = this.add.graphics().setDepth(20)
     panel.fillStyle(0x0b2a24, 0.55).fillRoundedRect(14, 12, 200, 56, 14)
-    this.hudHearts = this.add.text(28, 18, '', { fontFamily: FONT, fontSize: '22px', color: '#ff5d7a' }).setDepth(21)
+    for (let i = 0; i < MAX_HEARTS; i++) this.hudHearts.push(this.add.image(40 + i * 30, 30, 'k_hudHeart_full').setDisplaySize(26, 26).setDepth(21))
     this.hudScore = this.add.text(28, 42, '', { fontFamily: FONT, fontSize: '17px', color: '#fff7d6', fontStyle: 'bold' }).setDepth(21)
     this.hudCombo = this.add.text(W - 24, 74, '', { fontFamily: FONT, fontSize: '20px', color: '#ffd166', fontStyle: 'bold' }).setOrigin(1, 0).setDepth(21)
 
@@ -241,7 +212,7 @@ export class RunnerScene extends Phaser.Scene {
 
   private refreshHud() {
     const info = CATEGORY_INFO[this.target]
-    this.hudHearts.setText('♥'.repeat(this.hearts) + '♡'.repeat(MAX_HEARTS - this.hearts))
+    this.hudHearts.forEach((h, i) => h.setTexture(i < this.hearts ? 'k_hudHeart_full' : 'k_hudHeart_empty').setDisplaySize(26, 26))
     this.hudScore.setText(`คะแนน ${this.score}`)
     this.hudCombo.setText(this.combo >= 3 ? `🔥 คอมโบ x${this.combo}` : '')
     this.hudTargetBg.clear().fillStyle(info.color, 0.92).fillRoundedRect(W / 2 - 154, 12, 308, 56, 16)
@@ -252,7 +223,7 @@ export class RunnerScene extends Phaser.Scene {
 
   private buildReady() {
     const bg = this.add.graphics()
-    bg.fillStyle(0x0b2a24, 0.72).fillRoundedRect(W / 2 - 280, 120, 560, 250, 28)
+    bg.fillStyle(0x0b2a24, 0.86).fillRoundedRect(W / 2 - 280, 120, 560, 250, 28)
     const title = this.add.text(W / 2, 160, 'Green Runner', { fontFamily: FONT, fontSize: '44px', color: '#ffffff', fontStyle: 'bold' }).setOrigin(0.5)
     const lines = this.add
       .text(W / 2, 250, 'เก็บเฉพาะขยะตาม "ภารกิจ" ที่แถบด้านบน\nกด Space หรือ แตะจอ = กระโดด · กด 2 ครั้ง = กระโดดสูง\nหลบยุงและถังน้ำมัน!', {
@@ -296,21 +267,28 @@ export class RunnerScene extends Phaser.Scene {
     this.speed = Math.min(MAX_SPEED, START_SPEED + this.elapsed * 7)
 
     for (const l of this.layers) l.sprite.tilePositionX += this.speed * l.factor * dt
-    for (const c of this.clouds) {
-      c.x -= this.speed * 0.05 * dt
-      if (c.x < -100) c.x = W + 100
-    }
     for (const d of this.decor) d.x -= this.speed * 0.8 * dt
     this.decor = this.decor.filter((d) => (d.x < -80 ? (d.destroy(), false) : true))
 
     // landing: squash + dust, and the running wobble only on the ground
     const body = this.player.body as Phaser.Physics.Arcade.Body
     const onGround = body.blocked.down
-    if (onGround && !this.wasOnGround) {
+    this.airTime = onGround ? 0 : this.airTime + dt
+    // a real landing (not a one-frame contact flicker): squash once, always from the base size
+    if (onGround && !this.wasOnGround && this.lastAir > 0.15) {
       this.jumpsLeft = 2
       this.dust.explode(8, this.player.x, this.player.y + 56)
-      this.tweens.add({ targets: this.player, scaleY: this.player.scaleY * 0.86, duration: 70, yoyo: true })
+      this.squashTween?.stop()
+      this.player.scaleY = this.baseScaleY
+      this.squashTween = this.tweens.add({
+        targets: this.player,
+        scaleY: this.baseScaleY * 0.86,
+        duration: 70,
+        yoyo: true,
+        onComplete: () => (this.player.scaleY = this.baseScaleY),
+      })
     }
+    if (!onGround) this.lastAir = this.airTime
     if (onGround !== this.wasOnGround) {
       if (onGround) this.runTween?.resume()
       else {
@@ -387,9 +365,9 @@ export class RunnerScene extends Phaser.Scene {
   }
 
   private spawnDecor() {
-    const key = Math.random() < 0.5 ? 'deciduous_tree' : 'evergreen_tree'
-    const size = 90 + Math.random() * 50
-    const d = this.add.image(W + 80, GROUND_Y + 6, key).setOrigin(0.5, 1).setDisplaySize(size, size).setDepth(4)
+    const key = DECOR_KEYS[Math.floor(Math.random() * DECOR_KEYS.length)]
+    const size = key.startsWith('k_') ? 64 + Math.random() * 24 : 96 + Math.random() * 44
+    const d = this.add.image(W + 80, GROUND_Y + 8, key).setOrigin(0.5, 1).setDisplaySize(size, size).setDepth(4)
     this.decor.push(d)
     this.nextDecorIn = 1.2 + Math.random() * 2.2
   }
