@@ -461,6 +461,24 @@ export async function teacherResetPassword(pin: string, studentNo: string, passw
   const { error } = await supabase.rpc('teacher_reset_password', { p_pin: pin, p_student_no: studentNo, p_password: password })
   if (error) throw rpcError(error)
 }
+export interface LeaderRow {
+  pos: number
+  nick: string
+  correct: number
+  seconds: number
+  is_me: boolean
+}
+/**
+ * Best result per classmate for one mission (top 10 + your own row).
+ * null = not available (offline, or the teacher hasn't run the SQL yet).
+ */
+export async function fetchClassLeaderboard(missionId: string): Promise<LeaderRow[] | null> {
+  if (!supabase || !studentSession) return null
+  const { data, error } = await supabase.rpc('class_leaderboard', { p_mission: missionId })
+  if (error) return null
+  return (data ?? []) as LeaderRow[]
+}
+
 /** Wipe one student's progress (missions, tests, reflections, arcade…) but keep the login. */
 export async function teacherResetProgress(pin: string, studentNo: string) {
   if (!supabase) return

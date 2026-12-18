@@ -878,3 +878,31 @@ begin
   delete from cgl_sessions where kind = 'student' and student_id = v_id;
 end $$;
 grant execute on function teacher_reset_progress(text, text) to anon, authenticated;
+
+-- ---------- Phase: class leaderboard (Truck Rally in M1) ----------
+-- Best attempt per classmate for one mission: most correct, then fastest.
+-- Shows only a first name (no surname, no student number). Top 10 + your own row.
+create or replace function class_leaderboard(p_mission text)
+returns table(pos int, nick text, correct int, seconds int, is_me boolean)
+language sql stable security definer set search_path = public as $$
+  with me as (select id, class_name, term from students where id = cgl_me()),
+  best as (
+    select distinct on (a.student_id) a.student_id, a.correct_count, a.time_seconds
+    from mission_attempts a
+    join students s on s.id = a.student_id
+    join me on s.class_name = me.class_name and s.term is not distinct from me.term
+    where a.mission_id = p_mission
+    order by a.student_id, a.correct_count desc, a.time_seconds asc
+  ),
+  ranked as (
+    select (row_number() over (order by correct_count desc, time_seconds asc))::int as pos, student_id, correct_count, time_seconds
+    from best
+  )
+  select r.pos,
+    split_part(regexp_replace(trim(s.name), '^(เด็กชาย|เด็กหญิง|ด\.ช\.|ด\.ญ\.|นางสาว|นาย|น\.ส\.)\s*', ''), ' ', 1),
+    r.correct_count, r.time_seconds, r.student_id = (select id from me)
+  from ranked r join students s on s.id = r.student_id
+  where r.pos <= 10 or r.student_id = (select id from me)
+  order by r.pos
+$$;
+grant execute on function class_leaderboard(text) to anon, authenticated;

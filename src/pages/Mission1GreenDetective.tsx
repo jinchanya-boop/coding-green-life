@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MissionShell } from '../components/MissionShell'
 import { ReflectionForm, type ReflectionAnswers } from '../components/ReflectionForm'
-import { GreenCollectorGame, type CollectorResult } from '../components/GreenCollectorGame'
+import type { CollectorResult } from '../components/GreenCollectorGame'
+import { TruckRallyGame } from '../components/TruckRallyGame'
 import { MISSIONS } from '../data/missions'
 import { ANALYSIS_QUESTIONS, CATEGORY_LABEL, WASTE_ITEMS, WEEKLY_DATA, type WasteCategory } from '../data/mission1Content'
 import { RewardUnlockCard } from '../components/RewardUnlockCard'
@@ -16,7 +17,7 @@ type Stage = 'intro' | 'collect' | 'analysis' | 'reflect' | 'done'
 
 export default function Mission1GreenDetective() {
   const navigate = useNavigate()
-  const { recordMissionResult } = useStudent()
+  const { recordMissionResult, profile } = useStudent()
   const [stage, setStage] = useState<Stage>('intro')
 
   const [gameResult, setGameResult] = useState<CollectorResult | null>(null)
@@ -95,9 +96,10 @@ export default function Mission1GreenDetective() {
             <p className="text-sm text-[var(--color-ink-dim)]">{mission.learningGoal}</p>
           </div>
           <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-            <p className="text-sm font-medium mb-1">🚛 ขับรถเก็บขยะ</p>
+            <p className="text-sm font-medium mb-1">🏁 Green Truck Rally</p>
             <p className="text-sm text-[var(--color-ink-dim)]">
-              เปลี่ยนเลนไปทิ้งขยะแต่ละชิ้นให้ถูกถัง แล้วหลบสิ่งกีดขวางที่พุ่งเข้ามา ทำคอมโบต่อเนื่องเพื่อคะแนนโบนัส!
+              เลือกรถ เลือกสนาม แล้วแข่งกับเพื่อนที่ออนไลน์อยู่ (หรือแข่งกับบอท) เก็บขยะ 8 ชิ้นไปทิ้งให้ถูกถังตามสีมาตรฐาน
+              ทิ้งผิดถังโดนบวกเวลา 5 วินาที — นักสืบตัวจริงต้องแม่นก่อนเร็ว!
             </p>
           </div>
           <button
@@ -110,7 +112,12 @@ export default function Mission1GreenDetective() {
         </div>
       )}
 
-      {stage === 'collect' && <GreenCollectorGame onComplete={handleGameComplete} />}
+      {stage === 'collect' && profile && (
+        <TruckRallyGame
+          player={{ id: profile.id, name: profile.name, className: profile.className, term: profile.term }}
+          onComplete={handleGameComplete}
+        />
+      )}
 
       {stage === 'analysis' && currentQ && (
         <div className="space-y-5">
