@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { MissionShell } from '../components/MissionShell'
 import { ReflectionForm, type ReflectionAnswers } from '../components/ReflectionForm'
 import { AlgorithmBuilderActivity } from '../components/AlgorithmBuilderActivity'
-import { BonusRaceGame } from '../components/BonusRaceGame'
+import { SmartFactoryGame } from '../components/SmartFactoryGame'
 import { MISSIONS } from '../data/missions'
 import { ALGORITHM_SCENARIOS } from '../data/mission3Content'
 import { useStudent } from '../context/StudentContext'
 
 const mission = MISSIONS.find((m) => m.id === 'm3')!
 
-type Stage = 'intro' | 'scenario1' | 'bonusRace' | 'scenario2' | 'reflect' | 'done'
+type Stage = 'intro' | 'scenario1' | 'factoryA' | 'scenario2' | 'factoryB' | 'reflect' | 'done'
 
 export default function Mission3AlgorithmBuilder() {
   const navigate = useNavigate()
@@ -71,14 +71,15 @@ export default function Mission3AlgorithmBuilder() {
             onSolved={(fraction, attempts) => {
               setS1Fraction(fraction)
               setS1Attempts(attempts)
-              setStage('bonusRace')
+              setStage('factoryA')
             }}
           />
         </div>
       )}
 
-      {stage === 'bonusRace' && (
-        <BonusRaceGame
+      {stage === 'factoryA' && (
+        <SmartFactoryGame
+          levels={[1, 2]}
           onComplete={(bonus) => {
             setBonusTotal((t) => t + bonus)
             setStage('scenario2')
@@ -96,10 +97,20 @@ export default function Mission3AlgorithmBuilder() {
               setS2Attempts(attempts)
               const score = Math.round((s1Fraction * 50 + fraction * 50))
               setFinalScore(score)
-              setStage('reflect')
+              setStage('factoryB')
             }}
           />
         </div>
+      )}
+
+      {stage === 'factoryB' && (
+        <SmartFactoryGame
+          levels={[3]}
+          onComplete={(bonus) => {
+            setBonusTotal((t) => t + bonus)
+            setStage('reflect')
+          }}
+        />
       )}
 
       {stage === 'reflect' && <ReflectionForm onSubmit={handleReflectionSubmit} />}
@@ -113,7 +124,7 @@ export default function Mission3AlgorithmBuilder() {
           </p>
           {bonusTotal > 0 && (
             <p className="text-xs" style={{ color: 'var(--color-gold)' }}>
-              🏁 เก็บคะแนนโบนัสจากมินิเกมแข่งรถได้ {bonusTotal} แต้ม!
+              🏭 เก็บคะแนนโบนัสจากโรงงานถังขยะอัจฉริยะได้ {bonusTotal} แต้ม!
             </p>
           )}
           <button
