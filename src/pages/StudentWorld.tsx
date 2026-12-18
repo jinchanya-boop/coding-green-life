@@ -10,7 +10,7 @@ import { DailyGreenPanel } from '../components/DailyGreenPanel'
 import { NextStepCard } from '../components/NextStepCard'
 import { DisciplineBadges } from '../components/DisciplineBadges'
 import { OrientationTour } from '../components/OrientationTour'
-import { GPAS_STEPS, MISSIONS, xpToNextLevel } from '../data/missions'
+import { GPAS_STEPS, MISSIONS, missionLockReason, xpToNextLevel } from '../data/missions'
 import { checkInStreak, cityHealth, habitsOf } from '../data/greenHabits'
 import { supabaseEnabled } from '../lib/supabase'
 import { SyncBadge } from '../components/SyncBadge'
@@ -158,13 +158,16 @@ export default function StudentWorld() {
                 <div className="space-y-2.5">
                   {g.missions.map((id) => {
                     const mission = MISSIONS.find((m) => m.id === id)!
-                    const state = profile.missions[id] ?? { status: 'locked', bestScore: 0, attempts: 0 }
+                    const saved = profile.missions[id] ?? { status: 'locked' as const, bestScore: 0, attempts: 0 }
+                    const reason = missionLockReason(profile, id)
+                    const state = reason ? { ...saved, status: 'locked' as const } : saved
                     return (
                       <MissionNode
                         key={id}
                         mission={mission}
                         state={state}
                         accent={g.color}
+                        lockHint={reason === 'pretest' ? '🔒 ทำ Pre-test ก่อนจึงเริ่มภารกิจได้' : undefined}
                         onClick={() => {
                           if (state.status !== 'locked') navigate(`/mission/${id}`)
                         }}

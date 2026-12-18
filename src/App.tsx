@@ -32,6 +32,13 @@ function RequireProfile({ children }: { children: React.ReactElement }) {
   return children
 }
 
+function RequireMission({ id, children }: { id: string; children: React.ReactElement }) {
+  const { profile, isMissionUnlocked } = useStudent()
+  if (!profile) return <Navigate to="/" replace />
+  if (!isMissionUnlocked(id)) return <Navigate to="/world" replace />
+  return children
+}
+
 function Routed() {
   const { profile } = useStudent()
   return (
@@ -50,57 +57,57 @@ function Routed() {
       <Route
         path="/mission/m1"
         element={
-          <RequireProfile>
+          <RequireMission id="m1">
             <Mission1GreenDetective />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m2"
         element={
-          <RequireProfile>
+          <RequireMission id="m2">
             <Mission2ThinkBeforeCode />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m3"
         element={
-          <RequireProfile>
+          <RequireMission id="m3">
             <Mission3AlgorithmBuilder />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m4"
         element={
-          <RequireProfile>
+          <RequireMission id="m4">
             <Mission4DebugDetective />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m5"
         element={
-          <RequireProfile>
+          <RequireMission id="m5">
             <Mission5GreenSorter />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m6"
         element={
-          <RequireProfile>
+          <RequireMission id="m6">
             <Mission6CodeBuilder />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route
         path="/mission/m7"
         element={
-          <RequireProfile>
+          <RequireMission id="m7">
             <Mission7GameCreator />
-          </RequireProfile>
+          </RequireMission>
         }
       />
       <Route

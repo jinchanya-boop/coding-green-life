@@ -10,7 +10,7 @@ import type {
   AssessmentSkill,
   GreenHabits,
 } from '../types'
-import { MISSIONS, getHeroLevel } from '../data/missions'
+import { MISSIONS, getHeroLevel, missionLockReason } from '../data/missions'
 import {
   syncStudent,
   supabaseEnabled,
@@ -30,7 +30,8 @@ import { CHECK_IN_ENERGY, ECO_ACTION_ENERGY, didEcoActionToday, habitsOf, todayK
 import { LAB_LEVELS } from '../data/codingLab'
 import { clearActiveProfile, loadActiveProfile, newId, saveProfile } from '../lib/storage'
 
-export const ARCADE_START_TICKETS = 3
+// Reward games unlock by passing missions, so nobody starts with free plays
+export const ARCADE_START_TICKETS = 0
 export const TICKET_REWARDS = {
   checkIn: 1,
   ecoAction: 1,
@@ -324,10 +325,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
 
   const isMissionUnlocked = (missionId: string) => {
     if (!profile) return false
-    const def = MISSIONS.find((m) => m.id === missionId)
-    if (!def) return false
-    if (!def.unlockRequires) return true
-    return profile.missions[def.unlockRequires]?.status === 'completed'
+    return missionLockReason(profile, missionId) === null
   }
 
   const recordMissionResult: StudentContextValue['recordMissionResult'] = (missionId, result, reflectionInput) => {

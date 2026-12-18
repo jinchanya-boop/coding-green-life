@@ -19,11 +19,14 @@ export function MissionNode({
   state,
   accent,
   onClick,
+  lockHint,
 }: {
   mission: MissionDef
   state: MissionState
   accent: string
   onClick: () => void
+  /** Shown instead of "ยังไม่ปลดล็อก" (e.g. "ทำ Pre-test ก่อน") */
+  lockHint?: string
 }) {
   const s = STATUS[state.status]
   const locked = state.status === 'locked'
@@ -56,7 +59,7 @@ export function MissionNode({
           {mission.title}
         </p>
         <p className="text-xs mt-0.5" style={{ color: s.color }}>
-          {s.label}
+          {locked && lockHint ? lockHint : s.label}
           {state.attempts > 0 && <span className="text-[var(--color-ink-faint)]"> · ดีที่สุด {state.bestScore} · ลอง {state.attempts} ครั้ง</span>}
         </p>
       </div>

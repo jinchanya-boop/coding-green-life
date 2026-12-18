@@ -1,4 +1,4 @@
-import type { GreenHeroLevel, MissionDef } from '../types'
+import type { GreenHeroLevel, MissionDef, StudentProfile } from '../types'
 
 export const MISSIONS: MissionDef[] = [
   {
@@ -173,4 +173,18 @@ export const GPAS_STEPS: {
 
 export function gpasOfMission(missionId: string) {
   return GPAS_STEPS.find((s) => s.missions.includes(missionId))
+}
+
+/**
+ * Why a mission can't be opened yet (null = it can).
+ * M1 needs the Pre-test first, so every student has a "before" score for the
+ * Pre/Post comparison. Students who already started M1 before this rule keep access.
+ */
+export function missionLockReason(p: StudentProfile, missionId: string): 'pretest' | 'previous' | null {
+  const def = MISSIONS.find((m) => m.id === missionId)
+  if (!def) return 'previous'
+  const st = p.missions[missionId]?.status
+  if (st === 'completed' || st === 'in_progress') return null
+  if (!def.unlockRequires) return p.preTest ? null : 'pretest'
+  return p.missions[def.unlockRequires]?.status === 'completed' ? null : 'previous'
 }

@@ -4,8 +4,9 @@ import { CATEGORY_LABEL, WASTE_ITEMS, type WasteCategory, type WasteItem } from 
 const LANES: WasteCategory[] = ['organic', 'recycle', 'general', 'hazardous']
 const BIN_COLOR: Record<WasteCategory, string> = {
   organic: '#22C55E',
-  recycle: '#0EA5E9',
-  general: '#94A3B8',
+  // Thai standard bin colours: green organic · yellow recycle · blue general · red hazardous
+  recycle: '#EAB308',
+  general: '#2563EB',
   hazardous: '#EF4444',
 }
 const BIN_ICON: Record<WasteCategory, string> = {
@@ -55,7 +56,16 @@ interface Hazard extends Vec {
   vy: number
 }
 
+/** One delivered item — the student's own "evidence" for the data analysis step */
+export interface CollectedEntry {
+  name: string
+  emoji: string
+  correct: WasteCategory
+  chosen: WasteCategory
+}
+
 export interface CollectorResult {
+  log: CollectedEntry[]
   correctCount: number
   wrongCount: number
   errorTypes: string[]
@@ -94,6 +104,7 @@ export function GreenCollectorGame({ onComplete }: { onComplete: (result: Collec
   const correctRef = useRef(0)
   const wrongRef = useRef(0)
   const errorTypesRef = useRef<string[]>([])
+  const logRef = useRef<CollectedEntry[]>([])
   const comboRef = useRef(0)
   const floatTextsRef = useRef<FloatText[]>([])
   const particlesRef = useRef<Particle[]>([])
@@ -118,6 +129,7 @@ export function GreenCollectorGame({ onComplete }: { onComplete: (result: Collec
     endedRef.current = true
     if (rafRef.current) cancelAnimationFrame(rafRef.current)
     onComplete({
+      log: logRef.current,
       correctCount: correctRef.current,
       wrongCount: wrongRef.current,
       errorTypes: errorTypesRef.current,
@@ -257,6 +269,7 @@ export function GreenCollectorGame({ onComplete }: { onComplete: (result: Collec
       setCarryingLabel(null)
 
       resolvedRef.current += 1
+      logRef.current.push({ name: item.name, emoji: item.emoji, correct: item.correct, chosen: binCategory })
       const isCorrect = binCategory === item.correct
       const p = playerRef.current
       if (isCorrect) {

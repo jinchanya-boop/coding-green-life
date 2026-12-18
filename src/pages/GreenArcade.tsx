@@ -1,44 +1,19 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useStudent, TICKET_REWARDS } from '../context/StudentContext'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { OceanRescueGame } from '../components/arcade/OceanRescueGame'
 import { MergeForestGame } from '../components/arcade/MergeForestGame'
 import { SeedDroneGame } from '../components/arcade/SeedDroneGame'
+import { GreenRunnerGame } from '../components/arcade/GreenRunnerGame'
+import { REWARD_GAMES, isRewardUnlocked, type RewardGame } from '../data/rewardGames'
+import { MISSIONS } from '../data/missions'
 import { isMuted, setMuted } from '../lib/sfx'
 import { burstConfetti } from '../lib/confetti'
 
-const GAMES = [
-  {
-    id: 'ocean',
-    icon: '🌊',
-    title: 'ภารกิจกู้ทะเล',
-    tag: 'จับจังหวะ · 60 วินาที',
-    desc: 'ตะขอแกว่งไปมาใต้เรือ แตะเพื่อปล่อยตะขอเก็บขยะ ขยะหนักแต้มสูงแต่ดึงช้า ระวังอย่าเกี่ยวโดนเต่าและปลา!',
-    eco: 'ขยะพลาสติกในทะเลเป็นอันตรายต่อสัตว์ทะเล การลดใช้พลาสติกเริ่มได้ที่ตัวเรา',
-    color: '#38BDF8',
-  },
-  {
-    id: 'forest',
-    icon: '🌳',
-    title: 'ปลูกป่าสร้างโลก',
-    tag: 'ผ่อนคลาย · ไม่จับเวลา',
-    desc: 'ปัดนิ้วรวมต้นไม้ที่เหมือนกันให้โตขึ้นทีละขั้น จากเมล็ดจนเป็นโลกสีเขียว ระวังขยะที่หล่นมาขวาง — รวม 2 ถังเพื่อรีไซเคิล',
-    eco: 'ปลดล็อกความรู้เรื่องป่าไม้และสิ่งแวดล้อมในทุกขั้นที่ปลูกได้',
-    color: '#8FD694',
-  },
-  {
-    id: 'drone',
-    icon: '🛸',
-    title: 'โดรนเมล็ดพันธุ์',
-    tag: 'แตะบิน · ท้าทายฝีมือ',
-    desc: 'แตะเพื่อบินลอดช่องควันโรงงาน เก็บแสงอาทิตย์ครบ 5 ดวงได้ปลูกต้นไม้ 1 ต้น ยิ่งปลูกมาก เมืองยิ่งเขียว!',
-    eco: 'พลังงานแสงอาทิตย์เป็นพลังงานสะอาดที่ช่วยลดมลพิษทางอากาศ',
-    color: '#F4B942',
-  },
-] as const
+const GAMES = REWARD_GAMES
 
-type GameId = (typeof GAMES)[number]['id']
+type GameId = RewardGame['id']
 
 export default function GreenArcade() {
   const { profile, spendTicket, recordArcadeScore } = useStudent()
@@ -47,12 +22,28 @@ export default function GreenArcade() {
   const [round, setRound] = useState(0)
   const [result, setResult] = useState<{ game: GameId; score: number; isBest: boolean } | null>(null)
   const [muted, setMutedState] = useState(isMuted())
+  const [params, setParams] = useSearchParams()
+  const autoStarted = useRef(false)
+
+  // "เล่นเลย" on a mission result screen links here as /arcade?play=<game>
+  useEffect(() => {
+    const want = params.get('play') as GameId | null
+    if (!want || !profile || autoStarted.current) return
+    autoStarted.current = true
+    setParams({}, { replace: true })
+    const g = GAMES.find((x) => x.id === want)
+    if (!g || !isRewardUnlocked(profile, g) || !spendTicket()) return
+    setPlaying(want)
+    setRound((r) => r + 1)
+  }, [params, profile, setParams, spendTicket])
 
   if (!profile) return null
   const arcade = profile.arcade ?? { tickets: 0, best: {}, plays: 0, rewarded: [] }
   const tickets = arcade.tickets
 
   const start = (id: GameId) => {
+    const g = GAMES.find((x) => x.id === id)
+    if (!g || !isRewardUnlocked(profile, g)) return
     if (!spendTicket()) return
     setResult(null)
     setPlaying(id)
@@ -102,7 +93,7 @@ export default function GreenArcade() {
             <h1 className="font-display text-3xl font-bold">
               Green <span className="text-gradient">Arcade</span> 🕹️
             </h1>
-            <p className="text-sm text-[var(--color-ink-dim)] mt-1">พักสมองด้วยเกมรักษ์โลก — ทำหน้าที่ก่อน แล้วค่อยเล่น เพราะฮีโร่มีวินัย 💚</p>
+            <p className="text-sm text-[var(--color-ink-dim)] mt-1">เกมรางวัลของฮีโร่ — ผ่านภารกิจไหน ปลดล็อกเกมนั้น · เล่นด้วยตั๋วที่ได้จากความมีวินัย 💚</p>
           </div>
         )}
       </header>
@@ -113,6 +104,7 @@ export default function GreenArcade() {
             <p className="font-display font-semibold text-center mb-3">
               {current.icon} {current.title}
             </p>
+            {playing === 'runner' && <GreenRunnerGame key={round} onEnd={(s) => handleEnd('runner', s)} />}
             {playing === 'ocean' && <OceanRescueGame key={round} onEnd={(s) => handleEnd('ocean', s)} />}
             {playing === 'forest' && <MergeForestGame key={round} onEnd={(s) => handleEnd('forest', s)} />}
             {playing === 'drone' && <SeedDroneGame key={round} onEnd={(s) => handleEnd('drone', s)} />}
@@ -148,14 +140,17 @@ export default function GreenArcade() {
           <>
             {tickets <= 0 && (
               <div className="rounded-2xl px-4 py-3 mb-4 text-sm" style={{ background: 'rgba(242,118,92,0.12)', color: 'var(--color-coral)' }}>
-                ตั๋วหมดแล้ว — กลับไปเช็กอิน ทำภารกิจรักษ์โลก หรือผ่านภารกิจใหม่เพื่อรับตั๋วเพิ่ม
+                ตั๋วหมดแล้ว — เช็กอินเข้าเรียน ทำภารกิจรักษ์โลกในชีวิตจริง หรือผ่านภารกิจใหม่ เพื่อรับตั๋วเพิ่ม
               </div>
             )}
-            <div className="grid sm:grid-cols-3 gap-3 mb-6">
-              {GAMES.map((g) => (
-                <div key={g.id} className="glass card-hover rounded-3xl p-4 flex flex-col">
+            <div className="grid sm:grid-cols-2 gap-3 mb-6">
+              {GAMES.map((g) => {
+                const unlocked = isRewardUnlocked(profile, g)
+                const m = MISSIONS.find((x) => x.id === g.missionId)
+                return (
+                <div key={g.id} className={`glass rounded-3xl p-4 flex flex-col ${unlocked ? 'card-hover' : 'opacity-60'}`}>
                   <div className="h-24 rounded-2xl flex items-center justify-center text-5xl mb-3" style={{ background: `radial-gradient(circle at 50% 40%, ${g.color}40, ${g.color}10)` }}>
-                    <span className="float-y">{g.icon}</span>
+                    <span className={unlocked ? 'float-y' : 'grayscale'}>{unlocked ? g.icon : '🔒'}</span>
                   </div>
                   <p className="font-display font-semibold leading-tight">{g.title}</p>
                   <p className="text-[11px] font-medium mt-0.5" style={{ color: g.color }}>
@@ -164,12 +159,17 @@ export default function GreenArcade() {
                   <p className="text-xs text-[var(--color-ink-dim)] mt-2 flex-1">{g.desc}</p>
                   <div className="flex items-center justify-between mt-3">
                     <span className="text-[11px] text-[var(--color-ink-faint)]">🏆 {arcade.best[g.id] ?? 0}</span>
-                    <button onClick={() => start(g.id)} disabled={tickets <= 0} className="btn-primary rounded-xl px-4 py-2 text-sm">
-                      เล่น 🎟1
-                    </button>
+                    {unlocked ? (
+                      <button onClick={() => start(g.id)} disabled={tickets <= 0} className="btn-primary rounded-xl px-4 py-2 text-sm">
+                        เล่น 🎟1
+                      </button>
+                    ) : (
+                      <span className="text-[11px] text-right text-[var(--color-ink-dim)]">🔒 ผ่าน {m?.code} {m?.title}<br />เพื่อปลดล็อก</span>
+                    )}
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
 
             <section className="glass rounded-3xl p-5">

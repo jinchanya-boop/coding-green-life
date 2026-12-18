@@ -4,8 +4,9 @@ import { CATEGORY_LABEL, WASTE_ITEMS, type WasteCategory, type WasteItem } from 
 const LANES: WasteCategory[] = ['organic', 'recycle', 'general', 'hazardous']
 const BIN_COLOR: Record<WasteCategory, string> = {
   organic: '#22C55E',
-  recycle: '#0EA5E9',
-  general: '#94A3B8',
+  // Thai standard bin colours: green organic · yellow recycle · blue general · red hazardous
+  recycle: '#EAB308',
+  general: '#2563EB',
   hazardous: '#EF4444',
 }
 const BIN_ICON: Record<WasteCategory, string> = {

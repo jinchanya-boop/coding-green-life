@@ -6,11 +6,16 @@ import { AmbientBackground } from './AmbientBackground'
 import { GPAS_STEPS, gpasOfMission } from '../data/missions'
 import { useStudent } from '../context/StudentContext'
 
-export function MissionShell({ mission, children }: { mission: MissionDef; children: ReactNode }) {
+/**
+ * focus: the student is playing/answering — fold the knowledge box away so the
+ * activity fits a 1366×768 school screen (the student can still open it).
+ */
+export function MissionShell({ mission, children, focus = false }: { mission: MissionDef; children: ReactNode; focus?: boolean }) {
   const navigate = useNavigate()
   const { profile } = useStudent()
   const firstTime = (profile?.missions[mission.id]?.attempts ?? 0) === 0
-  const [conceptsOpen, setConceptsOpen] = useState(firstTime)
+  const [openChoice, setConceptsOpen] = useState<boolean | null>(null)
+  const conceptsOpen = openChoice ?? (firstTime && !focus)
   const current = gpasOfMission(mission.id)
   const accent = current?.color ?? 'var(--color-mint)'
 
@@ -67,7 +72,7 @@ export function MissionShell({ mission, children }: { mission: MissionDef; child
           {mission.keyConcepts && mission.keyConcepts.length > 0 && (
             <div className="mt-4 glass rounded-2xl overflow-hidden">
               <button
-                onClick={() => setConceptsOpen((v) => !v)}
+                onClick={() => setConceptsOpen(!conceptsOpen)}
                 className="w-full flex items-center justify-between px-4 py-2.5 text-sm font-medium"
                 aria-expanded={conceptsOpen}
               >
