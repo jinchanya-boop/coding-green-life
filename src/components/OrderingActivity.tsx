@@ -72,9 +72,17 @@ export function OrderingActivity({
     <div className="space-y-4">
       <Mascot mood={mood} message={mascotMessage} />
 
-      <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-        <p className="text-xs text-[var(--color-mint)] mb-1">เป้าหมาย</p>
-        <p className="text-sm font-medium">{goal}</p>
+      <div
+        className="rounded-2xl p-4 flex items-center gap-4"
+        style={{ background: 'linear-gradient(135deg, rgba(251,191,36,0.22), rgba(94,234,212,0.12))', border: '2px solid var(--color-gold)', boxShadow: '0 6px 24px rgba(251,191,36,0.15)' }}
+      >
+        <div className="shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-3xl float-y" style={{ background: 'rgba(251,191,36,0.25)' }}>
+          🎯
+        </div>
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold tracking-widest text-[var(--color-gold)]">เป้าหมายของภารกิจ</p>
+          <p className="font-display text-lg sm:text-xl font-bold leading-snug">{goal}</p>
+        </div>
       </div>
 
       <div className="space-y-2">

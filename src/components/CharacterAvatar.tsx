@@ -32,16 +32,19 @@ export function CharacterAvatar({
 }) {
   const imageSrc = IMAGE_SRC[variant]
   if (imageSrc) {
-    // Note: the illustrated art is a single fixed pose/expression, so `mood`
-    // has no visual effect here (unlike the SVG fallback below).
+    // The art is a single pose, so mood is shown with motion instead:
+    // idle = gentle breathing bob, great = happy hops, okay = "hmm" head tilt.
+    // key={mood} restarts the animation whenever the mood changes.
     return (
-      <img
-        src={imageSrc}
-        alt={variant === 'green' ? 'น้องกรีน' : 'โค้ชโค้ด'}
-        width={size}
-        height={size}
-        style={{ objectFit: 'contain' }}
-      />
+      <span key={mood} className={`char char-${mood}`}>
+        <img
+          src={imageSrc}
+          alt={variant === 'green' ? 'น้องกรีน' : 'โค้ชโค้ด'}
+          width={size}
+          height={size}
+          style={{ objectFit: 'contain', display: 'block' }}
+        />
+      </span>
     )
   }
 

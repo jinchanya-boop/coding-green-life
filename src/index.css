@@ -181,9 +181,24 @@ body {
 .ambient-bird { animation: fly-bird linear infinite; }
 .ambient-tree { animation: sway-tree ease-in-out infinite; transform-origin: bottom center; }
 
+/* Character art: breathe/bob while idle, hop when happy, tilt when "almost" */
+@keyframes char-bob { 0%,100% { transform: translateY(0) rotate(-2deg) scaleY(1); } 50% { transform: translateY(-4px) rotate(2deg) scaleY(1.03); } }
+@keyframes char-hop {
+  0% { transform: translateY(0) scale(1, 1); }
+  20% { transform: translateY(0) scale(1.08, 0.9); }
+  45% { transform: translateY(-14px) scale(0.95, 1.06) rotate(-4deg); }
+  75% { transform: translateY(0) scale(1.06, 0.94); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes char-tilt { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-9deg); } 60% { transform: rotate(7deg); } }
+.char { display: inline-block; transform-origin: 50% 100%; }
+.char-idle { animation: char-bob 2.6s ease-in-out infinite; }
+.char-great { animation: char-hop .6s ease-out 3, char-bob 2.6s ease-in-out 1.8s infinite; }
+.char-okay { animation: char-tilt .8s ease-in-out 2, char-bob 2.6s ease-in-out 1.6s infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .ambient-cloud, .ambient-bird, .ambient-tree, .pulse-ring,
-  .pop-in, .float-y, .flame, .grow-in, .confetti-piece { animation: none; }
+  .pop-in, .float-y, .flame, .grow-in, .confetti-piece, .char { animation: none; }
   .confetti-piece { display: none; }
 }
 
