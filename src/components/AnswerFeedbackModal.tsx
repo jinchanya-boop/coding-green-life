@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { burstConfetti } from '../lib/confetti'
 import { sfx } from '../lib/sfx'
 
@@ -17,7 +17,7 @@ const CORRECT_TITLES = ['เยี่ยมมาก! ตอบถูก', 'ส�
 /** Full-screen answer popup: celebrates a right answer, gently explains a wrong one. */
 export function AnswerFeedbackModal({ correct, explain, correctAnswer, onNext, nextLabel = 'ถัดไป →' }: Props) {
   const btn = useRef<HTMLButtonElement>(null)
-  const title = useRef(correct ? CORRECT_TITLES[Math.floor(Math.random() * CORRECT_TITLES.length)] : 'ยังไม่ใช่นะ ลองดูอีกนิด')
+  const [title] = useState(() => (correct ? CORRECT_TITLES[Math.floor(Math.random() * CORRECT_TITLES.length)] : 'ยังไม่ใช่นะ ลองดูอีกนิด'))
 
   useEffect(() => {
     btn.current?.focus()
@@ -41,7 +41,7 @@ export function AnswerFeedbackModal({ correct, explain, correctAnswer, onNext, n
           {correct ? '✓' : '💡'}
         </div>
         <p className="font-display text-2xl font-bold" style={{ color: accent }}>
-          {title.current}
+          {title}
         </p>
         {!correct && correctAnswer && (
           <p className="text-sm text-[var(--color-ink)]">
