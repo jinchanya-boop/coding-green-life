@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { CATEGORY_LABEL } from '../../data/mission1Content'
+import { CATEGORY_LABEL, type WasteCategory } from '../../data/mission1Content'
 import { sfx } from '../../lib/sfx'
 import girlUrl from '../../assets/characters/green-girl.png'
 import {
@@ -519,25 +519,29 @@ export class PatrolScene extends Phaser.Scene {
       this.float('กระเป๋าว่าง — ไปเก็บขยะก่อน', '#e2e8f0')
       return
     }
-    let ok = 0
-    const wrongs: PatrolItem[] = []
-    for (const it of this.bag) {
-      if (it.cat === bin) ok++
-      else wrongs.push(it)
-    }
-    this.correct += ok
-    this.wrong += wrongs.length
-    this.score += ok * 10 - wrongs.length * 5
-    this.bag = []
-    if (wrongs.length) {
+    // ถังรับเฉพาะขยะประเภทของตัวเอง ชิ้นอื่นยังอยู่ในกระเป๋า ให้เดินไปทิ้งถังที่ถูกต่อ
+    const match = this.bag.filter((it) => it.cat === bin)
+    const keep = this.bag.filter((it) => it.cat !== bin)
+    if (!match.length) {
+      // เดินเข้าถังที่ไม่ตรงกับขยะชิ้นไหนเลย = เลือกถังผิด
+      this.wrong++
+      this.score -= 5
       sfx.bad()
       this.cameras.main.shake(180, 0.006)
-      const w = wrongs[0]
-      this.float(`ผิดถัง ${wrongs.length} ชิ้น · ${w.name} ต้องทิ้ง${CATEGORY_LABEL[w.cat]}`, '#fecaca', 2200)
-    } else {
-      sfx.good()
-      this.float(`ทิ้งถูกถังทั้งหมด! +${ok * 10}`, '#bbf7d0')
+      this.float(`ผิดถัง −5 · ไม่มีขยะชิ้นไหนเป็นของ${CATEGORY_LABEL[bin as WasteCategory]}`, '#fecaca', 2200)
+      return
     }
+    this.correct += match.length
+    this.score += match.length * 10
+    this.bag = keep
+    sfx.good()
+    this.float(
+      keep.length
+        ? `ทิ้งถูก ${match.length} ชิ้น +${match.length * 10} · เหลือ ${keep.length} ชิ้น ไปถังอื่นต่อ`
+        : `ทิ้งถูกถังทั้งหมด! +${match.length * 10}`,
+      '#bbf7d0',
+      keep.length ? 2000 : undefined,
+    )
   }
 
   private sellAtBank() {
@@ -625,7 +629,8 @@ export class PatrolScene extends Phaser.Scene {
     const msg = allDone ? 'ภารกิจสำเร็จ! +20' : reason === 'time' ? 'หมดเวลา!' : 'หัวใจหมดแล้ว!'
     this.banner.setText(msg).setVisible(true).setAlpha(1).setScale(0.6)
     this.tweens.add({ targets: this.banner, scale: 1, duration: 350, ease: 'Back.out' })
-    allDone ? sfx.levelUp() : sfx.end()
+    if (allDone) sfx.levelUp()
+    else sfx.end()
     this.time.delayedCall(1400, () =>
       this.cfg.onEnd({
         score: Math.max(0, this.score),
