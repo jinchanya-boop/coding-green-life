@@ -49,7 +49,9 @@ export function SeedDroneGame({ onEnd }: { onEnd: (score: number) => void }) {
   })
   const ended = useRef(false)
   const onEndRef = useRef(onEnd)
-  onEndRef.current = onEnd
+  useEffect(() => {
+    onEndRef.current = onEnd
+  })
 
   const score = () => {
     const st = s.current

@@ -54,18 +54,15 @@ create index if not exists idx_attempts_student on mission_attempts(student_id);
 create index if not exists idx_attempts_mission on mission_attempts(mission_id);
 create index if not exists idx_reflections_student on reflections(student_id);
 
--- Row Level Security: enable and add permissive policies for now.
--- Tighten these (e.g. scope by auth.uid() / teacher role) before real classroom rollout.
+-- Row Level Security: the real policies are in the "Secure access" section at the end.
+-- (The old "allow all" policies are dropped here and never re-created.)
 alter table students enable row level security;
 alter table mission_attempts enable row level security;
 alter table reflections enable row level security;
 
 drop policy if exists "allow all students" on students;
-create policy "allow all students" on students for all using (true) with check (true);
 drop policy if exists "allow all attempts" on mission_attempts;
-create policy "allow all attempts" on mission_attempts for all using (true) with check (true);
 drop policy if exists "allow all reflections" on reflections;
-create policy "allow all reflections" on reflections for all using (true) with check (true);
 
 -- ============================================================
 -- Phase: Creator Studio, Peer Feedback, Rubric
@@ -124,11 +121,8 @@ alter table peer_feedback enable row level security;
 alter table rubric_scores enable row level security;
 
 drop policy if exists "allow all projects" on projects;
-create policy "allow all projects" on projects for all using (true) with check (true);
 drop policy if exists "allow all peer_feedback" on peer_feedback;
-create policy "allow all peer_feedback" on peer_feedback for all using (true) with check (true);
 drop policy if exists "allow all rubric_scores" on rubric_scores;
-create policy "allow all rubric_scores" on rubric_scores for all using (true) with check (true);
 
 -- ============================================================
 -- Phase: Satisfaction Survey
@@ -153,7 +147,6 @@ create index if not exists idx_satisfaction_student on satisfaction_survey(stude
 alter table satisfaction_survey enable row level security;
 
 drop policy if exists "allow all satisfaction_survey" on satisfaction_survey;
-create policy "allow all satisfaction_survey" on satisfaction_survey for all using (true) with check (true);
 
 -- ============================================================
 -- Phase: Green Habits (discipline + environmental responsibility)
@@ -230,13 +223,6 @@ begin
   else
     insert into teacher_settings (id, pin_hash) values (1, crypt(p_new_pin, gen_salt('bf')));
   end if;
-end $$;
-
-create or replace function teacher_verify_pin(p_pin text) returns boolean
-language plpgsql security definer set search_path = public, extensions as $$
-begin
-  perform cgl_check_pin(p_pin);
-  return true;
 end $$;
 
 -- ---------- teacher: bulk create / update accounts ----------
@@ -356,7 +342,6 @@ end $$;
 
 grant execute on function teacher_pin_status() to anon, authenticated;
 grant execute on function teacher_set_pin(text, text) to anon, authenticated;
-grant execute on function teacher_verify_pin(text) to anon, authenticated;
 grant execute on function teacher_upsert_accounts(text, jsonb) to anon, authenticated;
 grant execute on function teacher_list_accounts(text) to anon, authenticated;
 grant execute on function teacher_reset_password(text, text, text) to anon, authenticated;
@@ -568,3 +553,304 @@ grant execute on function teacher_set_current_term(text, text) to anon, authenti
 grant execute on function teacher_upsert_accounts(text, jsonb) to anon, authenticated;
 grant execute on function teacher_list_accounts(text, text) to anon, authenticated;
 grant execute on function student_login(text, text) to anon, authenticated;
+
+-- ============================================================
+-- Phase: Secure access (sessions + real row-level security). Safe to re-run.
+--
+-- Before this phase every table allowed "all" to the public anon key, so
+-- anyone who opened the website could read or change every student's data.
+-- Now:
+--   * student_login / teacher_login hand out a random session token
+--     (only its SHA-256 hash is stored here);
+--   * the app sends it on every request as the x-cgl-student or
+--     x-cgl-teacher header;
+--   * the policies below let a student see/change only their own rows and
+--     let the teacher (with a valid PIN session) see everything.
+-- ============================================================
+
+create table if not exists cgl_sessions (
+  token_hash text primary key,
+  kind text not null check (kind in ('student', 'teacher')),
+  student_id uuid references students(id) on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_cgl_sessions_student on cgl_sessions(student_id);
+alter table cgl_sessions enable row level security;
+revoke all on cgl_sessions from anon, authenticated;
+
+alter table teacher_settings add column if not exists failed_count int not null default 0;
+alter table teacher_settings add column if not exists locked_until timestamptz;
+
+-- ---------- session helpers ----------
+create or replace function cgl_token_hash(p_token text) returns text
+language sql immutable set search_path = public, extensions as $$
+  select encode(extensions.digest(p_token, 'sha256'), 'hex');
+$$;
+
+create or replace function cgl_header(p_name text) returns text
+language sql stable as $$
+  select nullif(current_setting('request.headers', true), '')::json ->> p_name;
+$$;
+
+create or replace function cgl_new_session(p_kind text, p_student uuid, p_ttl interval) returns text
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare t text;
+begin
+  t := encode(extensions.gen_random_bytes(32), 'hex');
+  delete from cgl_sessions where expires_at < now();
+  insert into cgl_sessions (token_hash, kind, student_id, expires_at)
+    values (cgl_token_hash(t), p_kind, p_student, now() + p_ttl);
+  return t;
+end $$;
+revoke execute on function cgl_new_session(text, uuid, interval) from public, anon, authenticated;
+
+-- The student this request belongs to (null = not logged in as a student)
+create or replace function cgl_me() returns uuid
+language sql stable security definer set search_path = public, extensions as $$
+  select s.student_id from cgl_sessions s
+  where s.kind = 'student' and s.expires_at > now()
+    and s.token_hash = cgl_token_hash(cgl_header('x-cgl-student'));
+$$;
+
+-- Does this request carry a valid teacher session?
+create or replace function cgl_is_teacher() returns boolean
+language sql stable security definer set search_path = public, extensions as $$
+  select exists (
+    select 1 from cgl_sessions s
+    where s.kind = 'teacher' and s.expires_at > now()
+      and s.token_hash = cgl_token_hash(cgl_header('x-cgl-teacher'))
+  );
+$$;
+
+create or replace function cgl_whoami() returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('student_id', cgl_me(), 'teacher', cgl_is_teacher());
+$$;
+
+create or replace function cgl_logout(p_kind text) returns void
+language sql volatile security definer set search_path = public, extensions as $$
+  delete from cgl_sessions
+  where kind = p_kind
+    and token_hash = cgl_token_hash(cgl_header(case when p_kind = 'teacher' then 'x-cgl-teacher' else 'x-cgl-student' end));
+$$;
+
+-- ---------- teacher login (PIN -> 12-hour session) ----------
+-- 5 wrong PINs in a row -> locked for 5 minutes. Returns
+-- { status: 'ok', token } | { status: 'invalid' } | { status: 'locked', until } | { status: 'not_set' }
+create or replace function teacher_login(p_pin text) returns jsonb
+language plpgsql volatile security definer set search_path = public, extensions as $$
+declare t teacher_settings%rowtype;
+begin
+  select * into t from teacher_settings where id = 1;
+  if not found then return jsonb_build_object('status', 'not_set'); end if;
+  if t.locked_until is not null and t.locked_until > now() then
+    return jsonb_build_object('status', 'locked', 'until', t.locked_until);
+  end if;
+  if p_pin is null or crypt(p_pin, t.pin_hash) <> t.pin_hash then
+    update teacher_settings set
+      failed_count = failed_count + 1,
+      locked_until = case when failed_count + 1 >= 5 then now() + interval '5 minutes' else null end
+    where id = 1;
+    perform pg_sleep(0.5);
+    return jsonb_build_object('status', 'invalid');
+  end if;
+  update teacher_settings set failed_count = 0, locked_until = null where id = 1;
+  return jsonb_build_object('status', 'ok', 'token', cgl_new_session('teacher', null, interval '12 hours'));
+end $$;
+
+-- Every teacher_* function calls this. The PIN itself is now checked only in
+-- teacher_login (which counts wrong tries); here we require its session, so
+-- these functions can no longer be used to guess the PIN.
+create or replace function cgl_check_pin(p_pin text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not exists (select 1 from teacher_settings where id = 1) then raise exception 'TEACHER_PIN_NOT_SET'; end if;
+  if not cgl_is_teacher() then raise exception 'TEACHER_SESSION_EXPIRED'; end if;
+end $$;
+revoke execute on function cgl_check_pin(text) from public, anon, authenticated;
+
+create or replace function teacher_set_pin(p_old_pin text, p_new_pin text) returns void
+language plpgsql security definer set search_path = public, extensions as $$
+declare h text;
+begin
+  if p_new_pin is null or length(p_new_pin) < 6 then raise exception 'PIN_TOO_SHORT'; end if;
+  select pin_hash into h from teacher_settings where id = 1;
+  if h is not null then
+    if not cgl_is_teacher() then raise exception 'TEACHER_SESSION_EXPIRED'; end if;
+    if p_old_pin is null or crypt(p_old_pin, h) <> h then raise exception 'TEACHER_PIN_INVALID'; end if;
+    update teacher_settings set pin_hash = crypt(p_new_pin, gen_salt('bf')), failed_count = 0, locked_until = null, updated_at = now() where id = 1;
+    -- sign out the teacher pages on every other device
+    delete from cgl_sessions where kind = 'teacher' and token_hash <> cgl_token_hash(cgl_header('x-cgl-teacher'));
+  else
+    insert into teacher_settings (id, pin_hash) values (1, crypt(p_new_pin, gen_salt('bf')));
+  end if;
+end $$;
+
+-- the old PIN check had no wrong-try limit
+drop function if exists teacher_verify_pin(text);
+
+-- ---------- student login: now also returns a session token ----------
+create or replace function student_login(p_student_no text, p_password text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare a student_accounts%rowtype; v_term text; v_old text;
+begin
+  v_term := cgl_current_term();
+  select * into a from student_accounts where term = v_term and student_no = trim(p_student_no);
+  if not found then
+    select term into v_old from student_accounts where student_no = trim(p_student_no)
+      order by split_part(term, '/', 2) desc, split_part(term, '/', 1) desc limit 1;
+    perform pg_sleep(0.4);
+    if v_old is not null then return jsonb_build_object('status', 'archived', 'term', v_old, 'current', v_term); end if;
+    return jsonb_build_object('status', 'invalid');
+  end if;
+  if a.locked_until is not null and a.locked_until > now() then
+    return jsonb_build_object('status', 'locked', 'until', a.locked_until);
+  end if;
+  if crypt(coalesce(p_password, ''), a.password_hash) <> a.password_hash then
+    update student_accounts set
+      failed_count = failed_count + 1,
+      locked_until = case when failed_count + 1 >= 5 then now() + interval '5 minutes' else null end
+    where term = a.term and student_no = a.student_no;
+    perform pg_sleep(0.4);
+    return jsonb_build_object('status', 'invalid');
+  end if;
+  update student_accounts set failed_count = 0, locked_until = null, last_login_at = now()
+    where term = a.term and student_no = a.student_no;
+  return jsonb_build_object(
+    'status', 'ok',
+    'student_no', a.student_no,
+    'term', a.term,
+    'token', cgl_new_session('student', a.student_id, interval '180 days'),
+    'student', (select to_jsonb(s) from students s where s.id = a.student_id)
+  );
+end $$;
+
+-- ---------- classmates board (students may see only these columns) ----------
+create or replace function class_roster(p_term text default null)
+returns table (id uuid, name text, class_name text, avatar text, xp int, level int, badges jsonb, missions jsonb, updated_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+declare v_me uuid; v_term text;
+begin
+  v_me := cgl_me();
+  if v_me is not null then
+    select s.term into v_term from students s where s.id = v_me;
+  elsif cgl_is_teacher() then
+    v_term := coalesce(p_term, cgl_current_term());
+  else
+    raise exception 'SESSION_REQUIRED';
+  end if;
+  return query
+    select s.id, s.name, s.class_name, s.avatar, s.xp, s.level, s.badges, s.missions, s.updated_at
+    from students s where s.term is not distinct from v_term
+    order by s.name;
+end $$;
+
+-- ---------- a student cannot rename themselves or move class/term ----------
+-- (not SECURITY DEFINER on purpose: current_user is then the API role)
+create or replace function cgl_students_guard() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user in ('anon', 'authenticated') and not cgl_is_teacher() then
+    new.name := old.name;
+    new.class_name := old.class_name;
+    new.student_code := old.student_code;
+    new.term := old.term;
+  end if;
+  return new;
+end $$;
+drop trigger if exists trg_students_guard on students;
+create trigger trg_students_guard before update on students
+  for each row execute function cgl_students_guard();
+
+-- ---------- policies ----------
+-- students
+drop policy if exists "cgl read students" on students;
+drop policy if exists "cgl insert students" on students;
+drop policy if exists "cgl update students" on students;
+drop policy if exists "cgl delete students" on students;
+create policy "cgl read students" on students for select
+  using (id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl insert students" on students for insert
+  with check (id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl update students" on students for update
+  using (id = (select cgl_me()) or (select cgl_is_teacher()))
+  with check (id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl delete students" on students for delete
+  using ((select cgl_is_teacher()));
+
+-- mission_attempts
+drop policy if exists "cgl read attempts" on mission_attempts;
+drop policy if exists "cgl insert attempts" on mission_attempts;
+drop policy if exists "cgl delete attempts" on mission_attempts;
+create policy "cgl read attempts" on mission_attempts for select
+  using (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl insert attempts" on mission_attempts for insert
+  with check (student_id = (select cgl_me()));
+create policy "cgl delete attempts" on mission_attempts for delete
+  using ((select cgl_is_teacher()));
+
+-- reflections
+drop policy if exists "cgl read reflections" on reflections;
+drop policy if exists "cgl insert reflections" on reflections;
+drop policy if exists "cgl delete reflections" on reflections;
+create policy "cgl read reflections" on reflections for select
+  using (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl insert reflections" on reflections for insert
+  with check (student_id = (select cgl_me()));
+create policy "cgl delete reflections" on reflections for delete
+  using ((select cgl_is_teacher()));
+
+-- projects: classmates may read each other's work (peer feedback); only the owner edits
+drop policy if exists "cgl read projects" on projects;
+drop policy if exists "cgl insert projects" on projects;
+drop policy if exists "cgl update projects" on projects;
+drop policy if exists "cgl delete projects" on projects;
+create policy "cgl read projects" on projects for select
+  using ((select cgl_me()) is not null or (select cgl_is_teacher()));
+create policy "cgl insert projects" on projects for insert
+  with check (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl update projects" on projects for update
+  using (student_id = (select cgl_me()) or (select cgl_is_teacher()))
+  with check (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl delete projects" on projects for delete
+  using (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+
+-- peer_feedback: readable by the class, written only in your own name
+drop policy if exists "cgl read peer_feedback" on peer_feedback;
+drop policy if exists "cgl insert peer_feedback" on peer_feedback;
+drop policy if exists "cgl delete peer_feedback" on peer_feedback;
+create policy "cgl read peer_feedback" on peer_feedback for select
+  using ((select cgl_me()) is not null or (select cgl_is_teacher()));
+create policy "cgl insert peer_feedback" on peer_feedback for insert
+  with check (reviewer_student_id = (select cgl_me()));
+create policy "cgl delete peer_feedback" on peer_feedback for delete
+  using ((select cgl_is_teacher()));
+
+-- rubric_scores: teacher only
+drop policy if exists "cgl teacher rubric_scores" on rubric_scores;
+create policy "cgl teacher rubric_scores" on rubric_scores for all
+  using ((select cgl_is_teacher())) with check ((select cgl_is_teacher()));
+
+-- satisfaction_survey
+drop policy if exists "cgl read satisfaction_survey" on satisfaction_survey;
+drop policy if exists "cgl insert satisfaction_survey" on satisfaction_survey;
+drop policy if exists "cgl update satisfaction_survey" on satisfaction_survey;
+drop policy if exists "cgl delete satisfaction_survey" on satisfaction_survey;
+create policy "cgl read satisfaction_survey" on satisfaction_survey for select
+  using (student_id = (select cgl_me()) or (select cgl_is_teacher()));
+create policy "cgl insert satisfaction_survey" on satisfaction_survey for insert
+  with check (student_id = (select cgl_me()));
+create policy "cgl update satisfaction_survey" on satisfaction_survey for update
+  using (student_id = (select cgl_me())) with check (student_id = (select cgl_me()));
+create policy "cgl delete satisfaction_survey" on satisfaction_survey for delete
+  using ((select cgl_is_teacher()));
+
+grant execute on function cgl_me() to anon, authenticated;
+grant execute on function cgl_is_teacher() to anon, authenticated;
+grant execute on function cgl_whoami() to anon, authenticated;
+grant execute on function cgl_logout(text) to anon, authenticated;
+grant execute on function teacher_login(text) to anon, authenticated;
+grant execute on function teacher_set_pin(text, text) to anon, authenticated;
+grant execute on function student_login(text, text) to anon, authenticated;
+grant execute on function class_roster(text) to anon, authenticated;

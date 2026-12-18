@@ -1,10 +1,22 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabaseEnabled, teacherListTerms, teacherPinStatus, teacherSetPin, teacherVerifyPin, type TermRow } from '../lib/supabase'
+import {
+  supabaseEnabled,
+  hasTeacherToken,
+  teacherListTerms,
+  teacherLogin,
+  teacherLogout,
+  teacherPinStatus,
+  teacherSessionOk,
+  teacherSetPin,
+  type TermRow,
+} from '../lib/supabase'
 
 // One PIN protects every teacher page (Dashboard, Evidence Report, Accounts).
-// Unlocked state lasts until the tab is closed or the teacher presses "ล็อก".
-// The PIN is checked on the server (bcrypt) — see teacher_verify_pin in schema.sql.
+// Unlocked state lasts until the tab is closed, the teacher presses "ล็อก", or
+// the 12-hour server session ends. The PIN is checked on the server (bcrypt,
+// 5 wrong tries → 5-minute lock) — see teacher_login in schema.sql. The
+// session token it returns is what lets the database show students' data.
 
 const PIN_SESSION_KEY = 'cgl_teacher_pin'
 const VIEW_TERM_KEY = 'cgl_teacher_view_term'
@@ -46,16 +58,15 @@ function PinForm({ onUnlock }: { onUnlock: (pin: string) => void }) {
   }, [])
 
   const submit = async () => {
-    if (busy || pin.length < 4) return
+    if (busy || pin.length < (hasPin ? 4 : 6)) return
     setErr(null)
     setBusy(true)
     try {
-      if (hasPin) {
-        await teacherVerifyPin(pin)
-      } else {
+      if (!hasPin) {
         if (pin !== pin2) throw new Error('PIN สองช่องไม่ตรงกัน')
         await teacherSetPin(null, pin)
       }
+      await teacherLogin(pin)
       sessionStorage.setItem(PIN_SESSION_KEY, pin)
       onUnlock(pin)
     } catch (e) {
@@ -82,7 +93,7 @@ function PinForm({ onUnlock }: { onUnlock: (pin: string) => void }) {
           <p className="font-display text-xl font-semibold">{hasPin === false ? 'ตั้ง PIN ครู (ครั้งแรก)' : 'ใส่ PIN ครู'}</p>
           <p className="text-xs text-[var(--color-ink-dim)] mt-1">
             {hasPin === false
-              ? 'ตั้ง PIN อย่างน้อย 4 ตัว ใช้เข้า Teacher Dashboard และจัดการบัญชีนักเรียน — อย่าบอกนักเรียน'
+              ? 'ตั้ง PIN อย่างน้อย 6 ตัว ใช้เข้า Teacher Dashboard และจัดการบัญชีนักเรียน — อย่าบอกนักเรียน'
               : 'ข้อมูลคะแนน Rubric และคำตอบของนักเรียนเปิดดูได้เฉพาะครู'}
           </p>
         </div>
@@ -112,7 +123,7 @@ function PinForm({ onUnlock }: { onUnlock: (pin: string) => void }) {
                 className="input-modern text-center text-xl tracking-[0.4em]"
               />
             )}
-            <button type="submit" disabled={busy || pin.length < 4 || (hasPin === false && pin2.length < 4)} className="btn-primary w-full rounded-xl py-3">
+            <button type="submit" disabled={busy || pin.length < (hasPin ? 4 : 6) || (hasPin === false && pin2.length < 6)} className="btn-primary w-full rounded-xl py-3">
               {busy ? 'กำลังตรวจสอบ...' : hasPin ? 'เข้าสู่ระบบครู' : 'ตั้ง PIN และเข้าสู่ระบบ'}
             </button>
           </>
@@ -131,7 +142,9 @@ function PinForm({ onUnlock }: { onUnlock: (pin: string) => void }) {
 }
 
 export function TeacherGate({ children }: { children: ReactNode }) {
-  const [pin, setPin] = useState<string | null>(() => sessionStorage.getItem(PIN_SESSION_KEY))
+  // Both are needed: the session token (for the database) and the PIN (still
+  // asked for when changing it). An old tab with only a PIN logs in again.
+  const [pin, setPin] = useState<string | null>(() => (hasTeacherToken() ? sessionStorage.getItem(PIN_SESSION_KEY) : null))
   // A PIN remembered in this tab is re-checked once (it may have been changed elsewhere).
   const [checked, setChecked] = useState(false)
   const [terms, setTerms] = useState<TermRow[]>([])
@@ -154,12 +167,37 @@ export function TeacherGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!supabaseEnabled || !pin || checked) return
-    teacherVerifyPin(pin)
-      .then(() => setChecked(true))
-      .catch(() => {
-        sessionStorage.removeItem(PIN_SESSION_KEY)
-        setPin(null)
+    teacherSessionOk()
+      .then((ok) => {
+        if (ok) {
+          setChecked(true)
+        } else {
+          sessionStorage.removeItem(PIN_SESSION_KEY)
+          setPin(null)
+        }
       })
+      // offline: let the pages show their own loading errors
+      .catch(() => setChecked(true))
+  }, [pin, checked])
+
+  // Coming back to the tab after hours: ask for the PIN again if the session ended
+  // (otherwise the dashboard would just look empty).
+  useEffect(() => {
+    if (!supabaseEnabled || !pin || !checked) return
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return
+      teacherSessionOk()
+        .then((ok) => {
+          if (!ok) {
+            sessionStorage.removeItem(PIN_SESSION_KEY)
+            setPin(null)
+            setChecked(false)
+          }
+        })
+        .catch(() => {})
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
   }, [pin, checked])
 
   // Offline/demo mode has no server to check against; pages show their own notice.
@@ -180,6 +218,7 @@ export function TeacherGate({ children }: { children: ReactNode }) {
   const session: TeacherSession = {
     pin,
     lock: () => {
+      void teacherLogout()
       sessionStorage.removeItem(PIN_SESSION_KEY)
       setPin(null)
       setChecked(false)

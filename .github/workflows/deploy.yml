@@ -23,6 +23,8 @@ jobs:
         with:
           node-version: 20
       - run: npm ci
+      # stop the deploy if scoring / the Mission 6 code runner is broken
+      - run: npm test
       - run: npm run build
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}

@@ -56,7 +56,9 @@ export default function Mission7GameCreator() {
   // Autosave (debounced so typing doesn't hit the server on every key).
   // saveDraft changes `profile`, so it must NOT be a dependency here.
   const saveDraftRef = useRef(saveDraft)
-  saveDraftRef.current = saveDraft
+  useEffect(() => {
+    saveDraftRef.current = saveDraft
+  })
   useEffect(() => {
     if (!started || done) return
     const t = setTimeout(() => {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { PROJECT_TYPES } from '../data/creatorStudioContent'
-import { fetchAllProjects, fetchStudents } from '../lib/supabase'
+import { fetchAllProjects, fetchClassRoster } from '../lib/supabase'
 import { useStudent } from '../context/StudentContext'
 
 interface ProjectRow {
@@ -26,7 +26,7 @@ export default function BrowseProjects() {
 
   useEffect(() => {
     // only classmates of the same ภาคเรียน
-    Promise.all([fetchAllProjects(), fetchStudents(profile?.term)])
+    Promise.all([fetchAllProjects(), fetchClassRoster(profile?.term)])
       .then(([p, s]) => {
         const ids = new Set((s as StudentRow[]).map((x) => x.id))
         setProjects((p as ProjectRow[]).filter((x) => ids.has(x.student_id)))

@@ -44,11 +44,11 @@ export default function Mission2ThinkBeforeCode() {
   const abstractionQ = ABSTRACTION_QUESTIONS[0]
   const { options: shuffledPatternOptions, correctIndex: shuffledPatternCorrectIndex } = useMemo(
     () => shuffleOptions(patternQ.options, patternQ.correctIndex),
-    [patternQ.id]
+    [patternQ]
   )
   const { options: shuffledAbstractionOptions, correctIndex: shuffledAbstractionCorrectIndex } = useMemo(
     () => shuffleOptions(abstractionQ.options, abstractionQ.correctIndex),
-    [abstractionQ.id]
+    [abstractionQ]
   )
 
   const handlePatternAnswer = () => {

@@ -416,7 +416,7 @@ export default function TeacherAccounts() {
           <p className="font-display font-semibold">🔁 เปลี่ยน PIN ครู</p>
           <button
             onClick={async () => {
-              const np = window.prompt('PIN ใหม่ (อย่างน้อย 4 ตัว)')
+              const np = window.prompt('PIN ใหม่ (อย่างน้อย 6 ตัว)')
               if (!np) return
               try {
                 await teacherSetPin(pin, np)

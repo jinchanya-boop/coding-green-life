@@ -19,6 +19,10 @@ import {
   studentLogin,
   fetchStudentById,
   fetchStudentHistory,
+  getStudentSessionId,
+  studentLogout,
+  dropStudentSession,
+  whoami,
   type LoginResult,
   type StudentRowFromServer,
 } from '../lib/supabase'
@@ -168,9 +172,10 @@ function profileFromServer(
 function initialProfile(): StudentProfile | null {
   const loaded = loadActiveProfile()
   if (!loaded) return null
-  // With online accounts every session must come from a password login.
-  // Sessions left over from the old name/code login are signed out once.
-  if (supabaseEnabled && !loaded.studentNo) {
+  // With online accounts every session must come from a password login that
+  // returned a session token (the database refuses saves without one).
+  // Sessions from older versions of the app are signed out once.
+  if (supabaseEnabled && (!loaded.studentNo || getStudentSessionId() !== loaded.id)) {
     clearActiveProfile()
     return null
   }
@@ -224,6 +229,16 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     ;(async () => {
       try {
+        // The session may have expired or been ended on another device.
+        const who = await whoami()
+        if (cancelled) return
+        if (who && who.student_id !== local.id) {
+          dropStudentSession()
+          clearActiveProfile()
+          profileRef.current = null
+          setProfile(null)
+          return
+        }
         const row = await fetchStudentById(local.id)
         if (cancelled) return
         if (!row) return
@@ -272,6 +287,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     const p = profileRef.current
     // shared school computers: don't leave a copy of this student's data behind
     if (p && supabaseEnabled) localStorage.removeItem('cgl_student_' + p.id)
+    if (supabaseEnabled) await studentLogout()
     clearActiveProfile()
     profileRef.current = null
     setProfile(null)

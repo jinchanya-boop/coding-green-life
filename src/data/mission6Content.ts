@@ -122,10 +122,13 @@ export function runProgram(blocks: BlockDef[], dataset: DatasetItem[]): RunResul
   }
 
   let finalOutput: number | null = null
+  let outputCount = 0
+  // A mistake found while running (shown to the student as ⚠ Error)
+  let runError: string | null = null
 
   const execRange = (lo: number, hi: number, item: DatasetItem | null) => {
     let i = lo
-    while (i <= hi) {
+    while (i <= hi && !runError) {
       const b = blocks[i]
       switch (b.kind) {
         case 'set':
@@ -134,12 +137,18 @@ export function runProgram(blocks: BlockDef[], dataset: DatasetItem[]): RunResul
           i++
           break
         case 'increment':
-          vars[b.varName!] = (vars[b.varName!] ?? 0) + b.incrementBy!
+          // In a real language this is an error too: the variable has no starting value yet
+          if (!(b.varName! in vars)) {
+            runError = `ตัวแปร ${b.varName} ยังไม่มีค่าเริ่มต้น — ต้องใช้บล็อก SET ${b.varName} = ... ก่อนนำไปบวกเพิ่ม`
+            return
+          }
+          vars[b.varName!] = vars[b.varName!] + b.incrementBy!
           trace.push(`${b.varName} = ${b.varName} + ${b.incrementBy}  →  ${vars[b.varName!]}`)
           i++
           break
         case 'output':
           finalOutput = vars[b.outputVar!] ?? null
+          outputCount++
           trace.push(`OUTPUT ${b.outputVar}  →  ${finalOutput}`)
           i++
           break
@@ -180,5 +189,15 @@ export function runProgram(blocks: BlockDef[], dataset: DatasetItem[]): RunResul
   }
 
   execRange(0, blocks.length - 1, null)
+  if (runError) return { output: null, trace, error: runError }
+  // OUTPUT inside FOR EACH prints on every round — only the last value used to be
+  // checked, so a misplaced OUTPUT could still "pass".
+  if (outputCount > 1) {
+    return {
+      output: null,
+      trace,
+      error: `OUTPUT ทำงานไป ${outputCount} ครั้ง (แสดงผลทุกรอบของการวนซ้ำ) — ลองวาง OUTPUT ไว้หลัง END FOR เพื่อแสดงผลครั้งเดียวตอนนับเสร็จ`,
+    }
+  }
   return { output: finalOutput, trace }
 }

@@ -146,6 +146,15 @@ export default function Onboarding() {
             </button>
 
             <p className="text-center text-xs text-[var(--color-ink-faint)]">ลืมรหัสผ่าน? แจ้งครูผู้สอนเพื่อรีเซ็ตรหัสใหม่</p>
+
+            {/* Safe to show: every teacher page asks for the teacher PIN first */}
+            <button
+              type="button"
+              onClick={() => navigate('/teacher')}
+              className="w-full text-center text-xs text-[var(--color-ink-faint)] hover:text-[var(--color-ink-dim)] block pt-1"
+            >
+              🔐 สำหรับครูผู้สอน
+            </button>
           </form>
         ) : (
           <form onSubmit={handleDemo} className="glass-strong rounded-3xl p-6 space-y-5 pop-in">

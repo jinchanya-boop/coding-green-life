@@ -29,7 +29,7 @@ export default function Mission1GreenDetective() {
   const currentQ = ANALYSIS_QUESTIONS[analysisIndex]
   const { options: shuffledOptions, correctIndex: shuffledCorrectIndex } = useMemo(
     () => shuffleOptions(currentQ.options, currentQ.correctIndex),
-    [currentQ.id]
+    [currentQ]
   )
 
   const maxBar = useMemo(() => Math.max(...WEEKLY_DATA.map((d) => d.count)), [])

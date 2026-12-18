@@ -102,19 +102,7 @@ export function CodeBuilderActivity({
   }
 
   // compute indentation depth per row
-  let depth = 0
-  const rows = built.map((b) => {
-    let thisDepth = depth
-    if (b.kind === 'forEachEnd' || b.kind === 'endIf') {
-      depth = Math.max(0, depth - 1)
-      thisDepth = depth
-    } else if (b.kind === 'else') {
-      thisDepth = Math.max(0, depth - 1)
-    }
-    const row = { block: b, depth: thisDepth }
-    if (b.kind === 'forEachStart' || b.kind === 'if') depth++
-    return row
-  })
+  const rows = indentRows(built)
 
   const onPoolDragStart = (b: BlockDef) => () => {
     dragDataRef.current = { source: 'pool', blockId: b.id }
@@ -265,4 +253,21 @@ export function CodeBuilderActivity({
       )}
     </div>
   )
+}
+
+function indentRows(built: BlockDef[]): { block: BlockDef; depth: number }[] {
+  const rows: { block: BlockDef; depth: number }[] = []
+  let depth = 0
+  for (const b of built) {
+    let thisDepth = depth
+    if (b.kind === 'forEachEnd' || b.kind === 'endIf') {
+      depth = Math.max(0, depth - 1)
+      thisDepth = depth
+    } else if (b.kind === 'else') {
+      thisDepth = Math.max(0, depth - 1)
+    }
+    rows.push({ block: b, depth: thisDepth })
+    if (b.kind === 'forEachStart' || b.kind === 'if') depth++
+  }
+  return rows
 }

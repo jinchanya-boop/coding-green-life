@@ -28,7 +28,7 @@ export default function Mission5GreenSorter() {
   const checkQ = ALGO_CHECK_QUESTIONS[checkIndex]
   const { options: shuffledCheckOptions, correctIndex: shuffledCheckCorrectIndex } = useMemo(
     () => shuffleOptions(checkQ.options, checkQ.correctIndex),
-    [checkQ.id]
+    [checkQ]
   )
 
   const handleSortComplete = (result: SorterResult) => {

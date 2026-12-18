@@ -6,8 +6,61 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const supabaseEnabled = Boolean(url && anonKey)
 
+// ---------------------------------------------------------------------------
+// Sessions. student_login / teacher_login return a random token; it is sent on
+// every request as a header and the database policies (schema.sql, "Secure
+// access") use it to decide whose rows this browser may read or change.
+// ---------------------------------------------------------------------------
+const STUDENT_SESSION_KEY = 'cgl_session_v1'
+const TEACHER_TOKEN_KEY = 'cgl_teacher_token'
+
+interface StudentSession {
+  token: string
+  studentId: string
+}
+
+function loadStudentSession(): StudentSession | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(STUDENT_SESSION_KEY) || 'null') as StudentSession | null
+    return s && s.token && s.studentId ? s : null
+  } catch {
+    return null
+  }
+}
+
+let studentSession: StudentSession | null = typeof window !== 'undefined' ? loadStudentSession() : null
+// sessionStorage: the teacher session ends when the tab is closed
+let teacherToken: string | null = typeof window !== 'undefined' ? sessionStorage.getItem(TEACHER_TOKEN_KEY) : null
+
+export function getStudentSessionId(): string | null {
+  return studentSession?.studentId ?? null
+}
+function setStudentSession(s: StudentSession | null) {
+  studentSession = s
+  if (s) localStorage.setItem(STUDENT_SESSION_KEY, JSON.stringify(s))
+  else localStorage.removeItem(STUDENT_SESSION_KEY)
+}
+export function hasTeacherToken() {
+  return Boolean(teacherToken)
+}
+function setTeacherToken(t: string | null) {
+  teacherToken = t
+  if (t) sessionStorage.setItem(TEACHER_TOKEN_KEY, t)
+  else sessionStorage.removeItem(TEACHER_TOKEN_KEY)
+}
+
+const fetchWithSession: typeof fetch = (input, init) => {
+  const headers = new Headers(init?.headers)
+  if (studentSession) headers.set('x-cgl-student', studentSession.token)
+  if (teacherToken) headers.set('x-cgl-teacher', teacherToken)
+  return fetch(input, { ...init, headers })
+}
+
 export const supabase: SupabaseClient | null = supabaseEnabled
-  ? createClient(url as string, anonKey as string)
+  ? createClient(url as string, anonKey as string, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { fetch: fetchWithSession },
+    })
   : null
 
 // All sync functions no-op safely when Supabase isn't configured, so the app is
@@ -128,22 +181,30 @@ export function flushOutbox(): Promise<boolean> {
   if (!supabase) return Promise.resolve(true)
   if (flushing) return flushing
   flushing = (async () => {
-    let items = readOutbox()
-    while (items.length > 0) {
-      const item = items[0]
+    // Only the logged-in student's rows can be sent (the server checks the
+    // session). Rows of another student who used this computer stay queued
+    // until they log in here again.
+    const me = getStudentSessionId()
+    if (!me) return true
+    for (;;) {
+      const item = readOutbox().find((i) => i.row.student_id === me)
+      if (!item) return true
       const { error } = await supabase!.from(item.table).insert(item.row)
       if (error) {
-        // a row whose student no longer exists can never succeed — drop it
-        if (/foreign key|violates/i.test(error.message)) {
+        // a row whose student no longer exists (or that is malformed) can never
+        // succeed — drop it. A row-level-security error is kept: it means the
+        // session ended, and the row is sent after the next login.
+        if (/foreign key|check constraint/i.test(error.message)) {
           console.warn('dropping outbox row:', error.message)
         } else {
           return false
         }
       }
-      items = readOutbox().slice(1)
-      writeOutbox(items)
+      const rest = readOutbox()
+      const idx = rest.findIndex((i) => i.table === item.table && JSON.stringify(i.row) === JSON.stringify(item.row))
+      if (idx >= 0) rest.splice(idx, 1)
+      writeOutbox(rest)
     }
-    return true
   })().finally(() => {
     flushing = null
   })
@@ -218,13 +279,52 @@ export async function studentLogin(studentNo: string, password: string): Promise
       if (/student_login|function/i.test(error.message)) return { status: 'not_setup' }
       return { status: 'offline' }
     }
-    const d = data as { status: string; student_no?: string; student?: StudentRowFromServer; until?: string; term?: string; current?: string }
-    if (d.status === 'ok' && d.student) return { status: 'ok', studentNo: d.student_no ?? studentNo, student: d.student }
+    const d = data as { status: string; student_no?: string; student?: StudentRowFromServer; token?: string; until?: string; term?: string; current?: string }
+    if (d.status === 'ok' && d.student) {
+      // schema.sql not re-run yet → no token; the database would refuse every save
+      if (!d.token) return { status: 'not_setup' }
+      setStudentSession({ token: d.token, studentId: d.student.id as string })
+      return { status: 'ok', studentNo: d.student_no ?? studentNo, student: d.student }
+    }
     if (d.status === 'locked') return { status: 'locked', until: d.until ?? '' }
     if (d.status === 'archived') return { status: 'archived', term: d.term ?? '', current: d.current ?? '' }
     return { status: 'invalid' }
   } catch {
     return { status: 'offline' }
+  }
+}
+
+/** Ends the student session on the server and forgets it in this browser. */
+export async function studentLogout() {
+  const s = studentSession
+  if (supabase && s) {
+    try {
+      await supabase.rpc('cgl_logout', { p_kind: 'student' })
+    } catch {
+      /* offline: the token is still forgotten locally and expires on its own */
+    }
+  }
+  if (studentSession === s) setStudentSession(null)
+}
+
+/** Forget a session the server no longer accepts (expired / logged out elsewhere). */
+export function dropStudentSession() {
+  setStudentSession(null)
+}
+
+export interface WhoAmI {
+  student_id: string | null
+  teacher: boolean
+}
+/** null when the server can't be reached (keep playing offline) */
+export async function whoami(): Promise<WhoAmI | null> {
+  if (!supabase) return null
+  try {
+    const { data, error } = await supabase.rpc('cgl_whoami')
+    if (error) return null
+    return data as WhoAmI
+  } catch {
+    return null
   }
 }
 
@@ -252,8 +352,9 @@ export async function fetchStudentHistory(studentId: string) {
 function rpcError(e: { message: string }): Error {
   const m = e.message
   if (m.includes('TEACHER_PIN_INVALID')) return new Error('PIN ไม่ถูกต้อง')
+  if (m.includes('TEACHER_SESSION_EXPIRED')) return new Error('หมดเวลาเข้าสู่ระบบครู กรุณาใส่ PIN อีกครั้ง')
   if (m.includes('TEACHER_PIN_NOT_SET')) return new Error('ยังไม่ได้ตั้ง PIN ครู')
-  if (m.includes('PIN_TOO_SHORT')) return new Error('PIN ต้องมีอย่างน้อย 4 ตัว')
+  if (m.includes('PIN_TOO_SHORT')) return new Error('PIN ใหม่ต้องมีอย่างน้อย 6 ตัว')
   if (m.includes('PASSWORD_TOO_SHORT')) return new Error('รหัสผ่านต้องมีอย่างน้อย 4 ตัว')
   if (m.includes('ACCOUNT_NOT_FOUND')) return new Error('ไม่พบบัญชีนี้ในภาคเรียนปัจจุบัน')
   if (m.includes('TERM_INVALID')) return new Error('รูปแบบภาคเรียนไม่ถูกต้อง ใช้แบบ 2/2569')
@@ -273,10 +374,51 @@ export async function teacherSetPin(oldPin: string | null, newPin: string) {
   const { error } = await supabase.rpc('teacher_set_pin', { p_old_pin: oldPin, p_new_pin: newPin })
   if (error) throw rpcError(error)
 }
-export async function teacherVerifyPin(pin: string) {
+/** PIN → teacher session (12 h). 5 wrong PINs lock teacher login for 5 minutes. */
+export async function teacherLogin(pin: string): Promise<void> {
   if (!supabase) return
-  const { error } = await supabase.rpc('teacher_verify_pin', { p_pin: pin })
+  const { data, error } = await supabase.rpc('teacher_login', { p_pin: pin })
   if (error) throw rpcError(error)
+  const d = data as { status: string; token?: string; until?: string }
+  if (d.status === 'ok' && d.token) {
+    setTeacherToken(d.token)
+    return
+  }
+  if (d.status === 'locked') {
+    const t = d.until ? new Date(d.until).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : ''
+    throw new Error(`ใส่ PIN ผิดหลายครั้ง ระบบพักไว้ชั่วคราว ลองใหม่หลัง ${t} น.`)
+  }
+  if (d.status === 'not_set') throw new Error('ยังไม่ได้ตั้ง PIN ครู')
+  throw new Error('PIN ไม่ถูกต้อง')
+}
+
+/** Is the teacher session in this tab still accepted by the server? */
+export async function teacherSessionOk(): Promise<boolean> {
+  if (!teacherToken) return false
+  const w = await whoami()
+  if (w === null) throw new Error('offline')
+  return w.teacher
+}
+
+export async function teacherLogout() {
+  const t = teacherToken
+  if (supabase && t) {
+    try {
+      await supabase.rpc('cgl_logout', { p_kind: 'teacher' })
+    } catch {
+      /* expires on its own */
+    }
+  }
+  // don't wipe a new session started while this request was on its way
+  if (teacherToken === t) setTeacherToken(null)
+}
+
+/** Classmates of the logged-in student (only public columns: name, avatar, progress). */
+export async function fetchClassRoster(term?: string | null) {
+  if (!supabase) return []
+  const { data, error } = await supabase.rpc('class_roster', { p_term: term ?? null })
+  if (error) throw error
+  return data ?? []
 }
 
 export interface AccountInput {
@@ -465,38 +607,6 @@ export async function fetchAllSatisfactionSurveys() {
   const { data, error } = await supabase.from('satisfaction_survey').select('*')
   if (error) throw error
   return data ?? []
-}
-
-export async function fetchStudentByName(name: string) {
-  if (!supabase) return null
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .select('*')
-      .eq('name', name.trim())
-      .limit(1)
-      .single()
-    if (error || !data) return null
-    return data
-  } catch (e) {
-    return null
-  }
-}
-
-export async function fetchStudentByCode(code: string) {
-  if (!supabase) return null
-  try {
-    const { data, error } = await supabase
-      .from('students')
-      .select('*')
-      .eq('student_code', code.trim())
-      .limit(1)
-      .single()
-    if (error || !data) return null
-    return data
-  } catch (e) {
-    return null
-  }
 }
 
 

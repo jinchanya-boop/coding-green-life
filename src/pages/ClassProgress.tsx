@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { Avatar } from '../components/Avatar'
-import { supabaseEnabled, fetchStudents } from '../lib/supabase'
+import { supabaseEnabled, fetchClassRoster } from '../lib/supabase'
 import { MISSIONS, getHeroLevel } from '../data/missions'
 import type { AvatarId } from '../types'
 import { useStudent } from '../context/StudentContext'
@@ -41,7 +41,7 @@ function getLocalData() {
           id: p.id, name: p.name || '', class_name: p.className || '', avatar: p.avatar || 'fern',
           xp: p.xp || 0, badges: p.badges || [], missions: p.missions || {}, updated_at: p.createdAt || new Date().toISOString()
         });
-      } catch (e) {}
+      } catch { /* skip a broken local copy */ }
     }
   }
   return s;
@@ -55,15 +55,14 @@ export default function ClassProgress() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    setLoading(true)
-    fetchStudents(term)
+    fetchClassRoster(term)
       .then((s) => setStudents(s as StudentRow[]))
       .catch((e) => {
         const local = getLocalData();
         if (local.length > 0) { setStudents(local); setError(null); } else { setError(e instanceof Error ? e.message : 'เกิดข้อผิดพลาดในการโหลดข้อมูล (และไม่มีข้อมูลในเครื่องนี่)'); }
       })
       .finally(() => setLoading(false))
-  }, [])
+  }, [term])
 
   if (!supabaseEnabled) {
     return (
