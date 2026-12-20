@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ClassTreeBanner } from '../components/ClassTree'
 import { useStudent } from '../context/StudentContext'
 import { Avatar } from '../components/Avatar'
 import { MissionNode } from '../components/MissionNode'
@@ -127,6 +128,8 @@ export default function StudentWorld() {
         <GreenCityBanner health={health} />
 
         <NextStepCard profile={profile} />
+
+        <ClassTreeBanner />
 
         <DailyGreenPanel />
 

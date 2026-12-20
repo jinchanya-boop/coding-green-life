@@ -8,6 +8,7 @@ import { SeedDroneGame } from '../components/arcade/SeedDroneGame'
 import { GreenRunnerGame } from '../components/arcade/GreenRunnerGame'
 import { REWARD_GAMES, isRewardUnlocked, type RewardGame } from '../data/rewardGames'
 import { MISSIONS } from '../data/missions'
+import { REVIEWS_PER_TICKET, REVIEW_TICKETS_MAX } from '../lib/classTree'
 import { isMuted, setMuted } from '../lib/sfx'
 import { burstConfetti } from '../lib/confetti'
 
@@ -175,12 +176,14 @@ export default function GreenArcade() {
             <section className="glass rounded-3xl p-5">
               <p className="font-display font-semibold mb-1">🎟 รับตั๋วเพิ่มได้จาก...</p>
               <p className="text-xs text-[var(--color-ink-dim)] mb-3">ตั๋วได้จากความมีวินัยและการทำดีต่อโลก ไม่ใช่จากการเล่นเกม</p>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-center">
                 {[
                   { icon: '⏰', text: 'เช็กอินเข้าเรียน', n: TICKET_REWARDS.checkIn, note: 'วันละครั้ง' },
                   { icon: '🌍', text: 'ภารกิจรักษ์โลกจริง', n: TICKET_REWARDS.ecoAction, note: 'วันละครั้ง' },
                   { icon: '🏅', text: 'ผ่านภารกิจหลัก', n: TICKET_REWARDS.missionPass, note: 'ภารกิจละครั้ง' },
                   { icon: '🧪', text: 'ผ่าน Coding Lab', n: TICKET_REWARDS.labPass, note: 'เลเวลละครั้ง' },
+                  { icon: '⭐', text: `เล่นและให้ดาวเพื่อนครบ ${REVIEWS_PER_TICKET} ผลงาน`, n: TICKET_REWARDS.review, note: `สูงสุด ${REVIEW_TICKETS_MAX} ใบ` },
+                  { icon: '🌳', text: 'ต้นไม้ของห้องโตขึ้น', n: TICKET_REWARDS.classTree, note: 'ขั้นละครั้ง' },
                 ].map((r) => (
                   <div key={r.text} className="rounded-2xl p-3" style={{ background: 'rgba(8,21,18,0.35)' }}>
                     <p className="text-2xl">{r.icon}</p>

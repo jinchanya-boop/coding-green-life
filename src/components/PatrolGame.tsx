@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type Phaser from 'phaser'
+import { GameStage, PhoneTip } from './GameStage'
 import { H, ROUNDS, W, type RoundNo } from '../games/patrol/patrolContent'
 import type { PatrolResult } from '../games/patrol/PatrolScene'
+import { fitStage } from '../lib/phaserStage'
 
 const PICS = import.meta.glob('../assets/games/fluent/*.png', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const pic = (key: string) => PICS[`../assets/games/fluent/${key}.png`]
@@ -17,11 +19,8 @@ export function PatrolGame({ round, onComplete }: { round: RoundNo; onComplete: 
   const def = ROUNDS[round]
   const [phase, setPhase] = useState<Phase>('intro')
   const [result, setResult] = useState<PatrolResult | null>(null)
-  const [isFs, setIsFs] = useState(false)
   const hostRef = useRef<HTMLDivElement>(null)
-  const fsRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
-  const canFs = typeof document !== 'undefined' && document.fullscreenEnabled
 
   useEffect(() => {
     if (phase !== 'play') return
@@ -40,6 +39,7 @@ export function PatrolGame({ round, onComplete }: { round: RoundNo; onComplete: 
         audio: { noAudio: true },
         scene: [],
       })
+      fitStage(gameRef.current)
       const scene = new PatrolScene()
       if (import.meta.env.DEV) (window as unknown as { __patrol?: unknown }).__patrol = scene // for automated play-tests
       gameRef.current.scene.add('patrol', scene, true, {
@@ -57,20 +57,6 @@ export function PatrolGame({ round, onComplete }: { round: RoundNo; onComplete: 
       gameRef.current = null
     }
   }, [phase, round])
-
-  useEffect(() => {
-    const onChange = () => {
-      setIsFs(!!fsRef.current && document.fullscreenElement === fsRef.current)
-      setTimeout(() => gameRef.current?.scale.refresh(), 60)
-    }
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  const toggleFs = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    else void fsRef.current?.requestFullscreen().catch(() => {})
-  }
 
   if (phase === 'intro') {
     return (
@@ -97,6 +83,7 @@ export function PatrolGame({ round, onComplete }: { round: RoundNo; onComplete: 
           <span>⏱ {def.seconds} วินาที</span>
           <span>❤️ 3 ชีวิต</span>
         </div>
+        <PhoneTip />
         <button onClick={() => setPhase('play')} className="btn-primary w-full rounded-xl py-3 font-display text-lg font-semibold">
           เริ่มรอบนี้ ▶
         </button>
@@ -107,22 +94,8 @@ export function PatrolGame({ round, onComplete }: { round: RoundNo; onComplete: 
   if (phase === 'play') {
     return (
       <div className="space-y-3">
-        <div ref={fsRef} className="relative" style={isFs ? { background: '#0b2a24', width: '100vw', height: '100vh' } : undefined}>
-          <div ref={hostRef} className={isFs ? 'w-full h-full' : 'rounded-2xl overflow-hidden border border-[var(--color-surface-3)] w-full'} style={isFs ? undefined : { aspectRatio: '16 / 9' }} />
-          {isFs && (
-            <button onClick={toggleFs} className="absolute right-2 top-2 rounded-lg w-9 h-9 font-bold" style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }} aria-label="ออกจากเต็มจอ">
-              ✕
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <p className="text-xs text-[var(--color-ink-dim)]">ใช้ลูกศร / W A S D หรือแตะจอฝั่งที่อยากให้ตัวละครเดินไป</p>
-          {canFs && (
-            <button onClick={toggleFs} className="btn-gold rounded-xl px-4 py-2 text-sm font-semibold">
-              ⛶ เล่นแบบเต็มจอ
-            </button>
-          )}
-        </div>
+        <GameStage hostRef={hostRef} gameRef={gameRef} background="#0b2a24" onQuit={() => setPhase('intro')} />
+        <p className="text-center text-xs text-[var(--color-ink-dim)]">ใช้ลูกศร / W A S D หรือแตะจอฝั่งที่อยากให้ตัวละครเดินไป</p>
       </div>
     )
   }

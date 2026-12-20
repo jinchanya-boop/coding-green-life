@@ -2,19 +2,18 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { GameCard, Stars } from '../components/GameShelf'
-import { useStudent } from '../context/StudentContext'
+import { TICKET_REWARDS, useStudent } from '../context/StudentContext'
 import { projectType } from '../data/creatorStudioContent'
 import { EMPTY_ANSWERS, type CreatorAnswers } from '../games/creator/creatorContent'
 import { readMyGame } from '../games/lab/labContent'
 import { GAME_TYPE, groupByProject, isChanged, packM5, packM7, readGame, shelfOrder, type FeedbackRow, type GameSource, type ProjectRow, type SharedGame } from '../lib/classArcade'
 import { nicknames } from '../lib/classBoard'
+import { REVIEWS_PER_TICKET, REVIEW_TICKETS_MAX, reviewKeys } from '../lib/classTree'
 import { burstConfetti } from '../lib/confetti'
 import { fluent } from '../lib/fluent'
 import { sfx } from '../lib/sfx'
 import { deleteProject, fetchAllFeedback, fetchAllProjects, fetchClassRoster, saveProject } from '../lib/supabase'
 
-/** reviews asked of each student */
-const GOAL = 3
 const PAGE = 12
 interface Mate {
   id: string
@@ -100,7 +99,7 @@ function MySlot({ from, name, hero, row, changed, stars, busy, onShare, onRemove
 
 /** ตู้เกมของห้อง: send in your own game, play friends' games, give stars. */
 export default function CreatorStudioHub() {
-  const { profile } = useStudent()
+  const { profile, claimTickets } = useStudent()
   const navigate = useNavigate()
   const [data, setData] = useState<Data | null>(null)
   const [failed, setFailed] = useState(false)
@@ -181,6 +180,14 @@ export default function CreatorStudioHub() {
   )
   const written = [...myRows, ...theirs].filter((p) => p.project_type !== GAME_TYPE)
   const given = (data?.feedback ?? []).filter((f) => f.reviewer_student_id === me).length
+
+  const gifts = reviewKeys(given).filter((k) => !profile.arcade?.rewarded.includes(k))
+  const nextGift = Math.min(REVIEW_TICKETS_MAX, Math.floor(given / REVIEWS_PER_TICKET) + 1) * REVIEWS_PER_TICKET
+  const claim = () => {
+    if (!claimTickets(gifts, TICKET_REWARDS.review)) return
+    burstConfetti(80)
+    sfx.levelUp()
+  }
 
   return (
     <div className="min-h-screen eco-grid-bg pb-16 relative">
@@ -263,9 +270,16 @@ export default function CreatorStudioHub() {
                   ))}
                 </div>
               </div>
-              <p className="text-sm mb-3">
-                {given >= GOAL ? `🌟 ให้ดาวเพื่อนไปแล้ว ${given} ผลงาน ขอบคุณที่ช่วยเพื่อนนะ` : `ภารกิจนักวิจารณ์: เล่นแล้วให้ดาวเพื่อน ${GOAL} ผลงาน (ทำแล้ว ${given}/${GOAL})`}
-              </p>
+              <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="text-sm">
+                  {gifts.length > 0 ? `🌟 ให้ดาวเพื่อนครบ ${given} ผลงานแล้ว รับรางวัลได้เลย` : given >= nextGift ? `🌟 ให้ดาวเพื่อนไปแล้ว ${given} ผลงาน ขอบคุณที่ช่วยเพื่อนนะ` : `ภารกิจนักวิจารณ์: เล่นแล้วให้ดาวเพื่อนครบ ${nextGift} ผลงาน รับ 🎟 ${TICKET_REWARDS.review} ใบ (ทำแล้ว ${given}/${nextGift})`}
+                </p>
+                {gifts.length > 0 && (
+                  <button onClick={claim} className={`btn-gold font-semibold ${BTN}`}>
+                    🎟 รับตั๋วเกม {gifts.length * TICKET_REWARDS.review} ใบ
+                  </button>
+                )}
+              </div>
               {games.length > 0 ? (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                   {games.slice(0, limit).map(({ row, g }) => {

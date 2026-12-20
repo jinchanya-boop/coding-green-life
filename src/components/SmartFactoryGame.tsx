@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type Phaser from 'phaser'
+import { GameStage } from './GameStage'
+import { fitStage } from '../lib/phaserStage'
 import {
   BIN_INFO,
   CONDITIONS,
@@ -76,11 +78,8 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
   const [outcome, setOutcome] = useState<'running' | 'fail' | 'pass'>('running')
   // rush
   const [rush, setRush] = useState<RushResult | null>(null)
-  const [isFs, setIsFs] = useState(false)
   const hostRef = useRef<HTMLDivElement>(null)
-  const fsRef = useRef<HTMLDivElement>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
-  const canFs = typeof document !== 'undefined' && document.fullscreenEnabled
 
   const startLevel = (idx: number) => {
     const d = LEVELS[levels[idx]]
@@ -177,6 +176,7 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
         audio: { noAudio: true },
         scene: [],
       })
+      fitStage(gameRef.current)
       const scene = new RushScene()
       if (import.meta.env.DEV) (window as unknown as { __rush?: unknown }).__rush = scene // for automated play-tests
       gameRef.current.scene.add('rush', scene, true, {
@@ -197,20 +197,6 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
     // flow is fixed while rushing
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, level])
-
-  useEffect(() => {
-    const onChange = () => {
-      setIsFs(!!fsRef.current && document.fullscreenElement === fsRef.current)
-      setTimeout(() => gameRef.current?.scale.refresh(), 60)
-    }
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  const toggleFs = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    else void fsRef.current?.requestFullscreen().catch(() => {})
-  }
 
   const levelBonus = useMemo(() => {
     if (!rush) return 0
@@ -548,22 +534,8 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
   if (phase === 'rush') {
     return (
       <div className="space-y-3">
-        <div ref={fsRef} className="relative" style={isFs ? { background: '#0b2420', width: '100vw', height: '100vh' } : undefined}>
-          <div ref={hostRef} className={isFs ? 'w-full h-full' : 'rounded-2xl overflow-hidden border border-[var(--color-surface-3)] w-full'} style={isFs ? undefined : { aspectRatio: '16 / 9' }} />
-          {isFs && (
-            <button onClick={toggleFs} className="absolute right-2 top-2 rounded-lg w-9 h-9 font-bold" style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }} aria-label="ออกจากเต็มจอ">
-              ✕
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          <p className="text-xs text-[var(--color-ink-dim)]">แตะปุ่ม ใช่ / ไม่ใช่ หรือกด ← (ใช่) · → (ไม่ใช่)</p>
-          {canFs && (
-            <button onClick={toggleFs} className="btn-gold rounded-xl px-4 py-2 text-sm font-semibold">
-              ⛶ เล่นแบบเต็มจอ
-            </button>
-          )}
-        </div>
+        <GameStage hostRef={hostRef} gameRef={gameRef} background="#0b2420" onQuit={() => setPhase('design')} />
+        <p className="text-center text-xs text-[var(--color-ink-dim)]">แตะปุ่ม ใช่ / ไม่ใช่ หรือกด ← (ใช่) · → (ไม่ใช่)</p>
       </div>
     )
   }

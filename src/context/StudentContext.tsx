@@ -37,6 +37,8 @@ export const TICKET_REWARDS = {
   ecoAction: 1,
   missionPass: 2,
   labPass: 1,
+  review: 1,
+  classTree: 1,
 }
 
 export type LoginOutcome = LoginResult['status']
@@ -62,6 +64,8 @@ interface StudentContextValue {
   setAvatar: (avatar: AvatarId) => void
   saveDraft: (key: string, value: unknown | null) => void
   spendTicket: () => boolean
+  /** Pay `each` tickets for every key not paid before; false when there was nothing new */
+  claimTickets: (rewardKeys: string[], each: number) => boolean
   recordArcadeScore: (gameId: string, score: number) => { isBest: boolean }
   heroLevelName: string
   isMissionUnlocked: (missionId: string) => boolean
@@ -493,6 +497,14 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     return true
   }
 
+  const claimTickets = (rewardKeys: string[], each: number) => {
+    const paid = profileRef.current?.arcade?.rewarded ?? []
+    const fresh = rewardKeys.filter((k) => !paid.includes(k))
+    if (!profileRef.current || !fresh.length) return false
+    mutate((p) => ({ ...p, arcade: fresh.reduce((a, k) => grantTickets({ ...p, arcade: a }, k, each), { ...emptyArcade(), ...(p.arcade ?? {}) }) }))
+    return true
+  }
+
   const recordArcadeScore = (gameId: string, score: number) => {
     const cur = profileRef.current
     const prevBest = cur?.arcade?.best?.[gameId] ?? 0
@@ -531,6 +543,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         setAvatar,
         saveDraft,
         spendTicket,
+        claimTickets,
         recordArcadeScore,
         heroLevelName,
         isMissionUnlocked,

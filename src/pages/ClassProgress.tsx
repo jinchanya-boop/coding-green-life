@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { Avatar } from '../components/Avatar'
+import { ClassForest, ClassTreeCard } from '../components/ClassTree'
 import { TermBar } from '../components/TermBar'
 import { useTeacher } from '../components/TeacherGate'
 import { useStudent } from '../context/StudentContext'
@@ -281,6 +282,11 @@ export default function ClassProgress({ teacher = false }: { teacher?: boolean }
             <StatTile pic="chequered_flag" value={s.passed} label="ด่าน ที่ทุกคนผ่านรวมกัน" />
             <StatTile pic="trophy" value={s.finished} label={`คน จบครบ ${MISSIONS.length} ด่าน`} />
           </div>
+
+          {/* only from the real class list: a copy of one student's data is not the class */}
+          {loadedAt && pick !== ALL && <ClassTreeCard key={pick} players={everyone} className={pick} mine={pick === profile?.className ? me : undefined} />}
+          {loadedAt && pick === ALL && classes.length === 1 && <ClassTreeCard players={everyone} className={classes[0]} mine={me} />}
+          {loadedAt && showClass && <ClassForest players={everyone} classes={classes} onPick={setScope} />}
 
           {s.joined === 0 ? (
             <div className="glass rounded-2xl p-8 text-center">

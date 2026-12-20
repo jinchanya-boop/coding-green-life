@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type Phaser from 'phaser'
+import { GameStage, PhoneTip } from './GameStage'
+import { fitStage } from '../lib/phaserStage'
 import type { CollectorResult } from './GreenCollectorGame'
 import type { LocalResult, NetState, RacerInfo, RallyScene, Standing } from '../games/rally/RallyScene'
 import {
@@ -101,9 +103,6 @@ export function TruckRallyGame({ player, onComplete }: { player: RallyPlayer; on
   const sceneRef = useRef<RallyScene | null>(null)
   const gameRef = useRef<Phaser.Game | null>(null)
   const hostRef = useRef<HTMLDivElement>(null)
-  const fsRef = useRef<HTMLDivElement>(null)
-  const [isFs, setIsFs] = useState(false)
-  const canFs = typeof document !== 'undefined' && document.fullscreenEnabled
   const lastSendRef = useRef({ at: 0, key: '' })
 
   useEffect(() => {
@@ -241,6 +240,7 @@ export function TruckRallyGame({ player, onComplete }: { player: RallyPlayer; on
         audio: { noAudio: true },
         scene: [],
       })
+      fitStage(gameRef.current)
       gameRef.current.scene.add('rally', scene, true, {
         track: race.track,
         seed: race.seed,
@@ -289,21 +289,6 @@ export function TruckRallyGame({ player, onComplete }: { player: RallyPlayer; on
       alive = false
     }
   }, [phase])
-
-  // keep Phaser's canvas sized to the box when entering / leaving full screen
-  useEffect(() => {
-    const onChange = () => {
-      setIsFs(document.fullscreenElement === fsRef.current && !!fsRef.current)
-      setTimeout(() => gameRef.current?.scale.refresh(), 60)
-    }
-    document.addEventListener('fullscreenchange', onChange)
-    return () => document.removeEventListener('fullscreenchange', onChange)
-  }, [])
-
-  const toggleFullscreen = () => {
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {})
-    else void fsRef.current?.requestFullscreen().catch(() => {})
-  }
 
   const stopGame = () => {
     gameRef.current?.destroy(true)
@@ -402,6 +387,7 @@ export function TruckRallyGame({ player, onComplete }: { player: RallyPlayer; on
 
         <section>
           <p className="text-sm font-semibold mb-2">3 · เลือกวิธีแข่ง</p>
+          <PhoneTip />
           <div className="grid sm:grid-cols-2 gap-3">
             <button onClick={() => void openLobby()} disabled={!liveRaceAvailable()} className="rounded-2xl p-4 text-left btn-primary flex items-center gap-3 disabled:opacity-50">
               <img src={pic('busts_in_silhouette')} alt="" className="w-12 h-12" />
@@ -478,31 +464,7 @@ export function TruckRallyGame({ player, onComplete }: { player: RallyPlayer; on
   const medal = myRank === 1 ? '1st_place_medal' : myRank === 2 ? '2nd_place_medal' : myRank === 3 ? '3rd_place_medal' : null
   return (
     <div className="space-y-4">
-      <div ref={fsRef} className="relative" style={isFs ? { background: '#0b1714', width: '100vw', height: '100vh' } : undefined}>
-        <div
-          ref={hostRef}
-          className={isFs ? 'w-full h-full' : 'rounded-2xl overflow-hidden border border-[var(--color-surface-3)] w-full'}
-          style={isFs ? undefined : { aspectRatio: '16 / 9' }}
-        />
-        {isFs && (
-          <button
-            onClick={toggleFullscreen}
-            className="absolute right-2 top-2 rounded-lg w-9 h-9 text-base font-bold"
-            style={{ background: 'rgba(255,255,255,0.15)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }}
-            title="ออกจากเต็มจอ (Esc)"
-            aria-label="ออกจากเต็มจอ"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-      {canFs && phase === 'race' && (
-        <div className="flex justify-center">
-          <button onClick={toggleFullscreen} className="btn-gold rounded-xl px-5 py-2.5 font-display font-semibold">
-            ⛶ เล่นแบบเต็มจอ
-          </button>
-        </div>
-      )}
+      <GameStage hostRef={hostRef} gameRef={gameRef} background="#0b1714" playing={phase === 'race'} onQuit={raceAgain} />
       {phase === 'race' && (
         <p className="text-center text-xs text-[var(--color-ink-dim)]">
           ขับด้วย <b>ลูกศร</b> หรือ <b>W A S D</b> · หรือ<b>กดค้าง/แตะค้าง</b>ตรงที่อยากให้รถวิ่งไป · หลบ{trackById(race?.track ?? 'school').hazardName}ด้วยนะ!

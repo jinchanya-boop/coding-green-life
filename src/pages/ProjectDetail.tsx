@@ -131,7 +131,7 @@ export default function ProjectDetail() {
             )}
             {!isOwner && rated && (
               <p role="status" className="rounded-xl p-4 text-center" style={{ background: 'rgba(94,234,212,0.12)' }}>
-                🌱 เธอให้ดาวผลงานนี้แล้ว ขอบคุณที่ช่วยเพื่อนนะ
+                🌱 เธอให้ดาวผลงานนี้แล้ว ให้ดาวครบทุก 3 ผลงาน กลับไปรับตั๋วเกมที่ตู้เกมได้เลย
               </p>
             )}
             {!isOwner && !rated && g && !played && (
