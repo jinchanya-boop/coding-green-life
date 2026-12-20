@@ -9,8 +9,9 @@ import { useStudent } from '../context/StudentContext'
 /**
  * focus: the student is playing/answering — fold the knowledge box away so the
  * activity fits a 1366×768 school screen (the student can still open it).
+ * wide: the activity needs more room than a reading column (e.g. flowchart + tools).
  */
-export function MissionShell({ mission, children, focus = false }: { mission: MissionDef; children: ReactNode; focus?: boolean }) {
+export function MissionShell({ mission, children, focus = false, wide = false }: { mission: MissionDef; children: ReactNode; focus?: boolean; wide?: boolean }) {
   const navigate = useNavigate()
   const { profile } = useStudent()
   const firstTime = (profile?.missions[mission.id]?.attempts ?? 0) === 0
@@ -18,12 +19,13 @@ export function MissionShell({ mission, children, focus = false }: { mission: Mi
   const conceptsOpen = openChoice ?? (firstTime && !focus)
   const current = gpasOfMission(mission.id)
   const accent = current?.color ?? 'var(--color-mint)'
+  const width = wide ? 'max-w-5xl' : 'max-w-2xl'
 
   return (
     <div className="min-h-screen eco-grid-bg pb-16 relative">
       <AmbientBackground />
       <header className="border-b border-white/5 relative z-10" style={{ background: `linear-gradient(180deg, ${accent}14, transparent)` }}>
-        <div className="max-w-2xl mx-auto px-5 py-4 flex items-center justify-between gap-3">
+        <div className={`${width} mx-auto px-5 py-4 flex items-center justify-between gap-3`}>
           <button
             onClick={() => navigate('/world')}
             className="btn-ghost rounded-full px-3 py-1.5 text-xs"
@@ -54,7 +56,7 @@ export function MissionShell({ mission, children, focus = false }: { mission: Mi
             })}
           </div>
         </div>
-        <div className="max-w-2xl mx-auto px-5 pb-5">
+        <div className={`${width} mx-auto px-5 pb-5`}>
           <div className="flex flex-wrap gap-1.5 mb-2">
             <span className="chip" style={{ color: accent, borderColor: `${accent}55`, background: `${accent}14` }}>
               {mission.code} · {mission.gpas}
@@ -102,7 +104,7 @@ export function MissionShell({ mission, children, focus = false }: { mission: Mi
           )}
         </div>
       </header>
-      <main className="max-w-2xl mx-auto px-5 mt-6 relative z-10">{children}</main>
+      <main className={`${width} mx-auto px-5 mt-6 relative z-10`}>{children}</main>
     </div>
   )
 }

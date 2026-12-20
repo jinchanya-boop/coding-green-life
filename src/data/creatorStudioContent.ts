@@ -12,6 +12,10 @@ export const PROJECT_TYPES: ProjectTypeDef[] = [
   { id: 'digital_solution', label: 'Digital Solution', icon: '💡' },
 ]
 
+/** Also covers games sent from Mission 5/7, which are not made with the form. */
+export const projectType = (id: string): ProjectTypeDef =>
+  id === 'class_game' ? { id, label: 'เกมบนตู้', icon: '🕹️' } : (PROJECT_TYPES.find((t) => t.id === id) ?? { id, label: 'ผลงาน', icon: '🎨' })
+
 export interface ProjectFormFields {
   title: string
   projectType: string

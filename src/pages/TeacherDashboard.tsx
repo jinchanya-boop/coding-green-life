@@ -318,8 +318,22 @@ const exportReflectionsCsv = () => {
 
 
               <button
-                onClick={() => navigate('/teacher/evidence')}
+                onClick={() => navigate('/teacher/board')}
                 className="rounded-lg px-4 py-2.5 text-sm font-medium border ml-auto"
+                style={{ background: 'rgba(244,185,66,0.1)', borderColor: 'var(--color-gold)', color: 'var(--color-gold)' }}
+              >
+                🏆 บอร์ด TOP 10 (ฉายขึ้นจอได้)
+              </button>
+              <button
+                onClick={() => navigate('/teacher/games')}
+                className="rounded-lg px-4 py-2.5 text-sm font-medium border"
+                style={{ background: 'rgba(94,234,212,0.1)', borderColor: 'var(--color-mint)', color: 'var(--color-mint)' }}
+              >
+                🎮 ตู้เกมและผลงานนักเรียน
+              </button>
+              <button
+                onClick={() => navigate('/teacher/evidence')}
+                className="rounded-lg px-4 py-2.5 text-sm font-medium border"
                 style={{ background: 'rgba(94,234,212,0.1)', borderColor: 'var(--color-mint)', color: 'var(--color-mint)' }}
               >
                 📄 ดูรายงาน Evidence (พิมพ์เป็น PDF ได้)

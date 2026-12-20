@@ -64,9 +64,9 @@ function suggest(p: StudentProfile): Suggestion {
     icon: '🌟',
     tone: 'mint',
     title: 'เธอคือ Green Hero ตัวจริง',
-    text: 'ลองสร้างผลงานใหม่ใน Creator Studio หรือให้ Feedback ผลงานเพื่อนเพื่อช่วยกันพัฒนา',
-    primary: { label: 'Creator Studio', to: '/studio' },
-    secondary: { label: 'ผลงานเพื่อน', to: '/studio/browse' },
+    text: 'ส่งเกมของเธอขึ้นตู้เกมของห้อง แล้วเล่นเกมเพื่อน ให้ดาวกัน',
+    primary: { label: 'ตู้เกมของห้อง', to: '/studio' },
+    secondary: { label: 'Coding Lab', to: '/lab' },
   }
 }
 

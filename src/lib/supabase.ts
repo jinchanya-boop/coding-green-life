@@ -548,11 +548,38 @@ export async function fetchMyProjects(studentId: string) {
   return data ?? []
 }
 
-export async function fetchAllProjects() {
+/** Every row of a table, newest first (the server sends at most 1,000 rows at a time). */
+async function fetchEvery(table: 'projects' | 'peer_feedback') {
   if (!supabase) return []
-  const { data, error } = await supabase.from('projects').select('*').order('created_at', { ascending: false })
+  const all: Record<string, unknown>[] = []
+  for (;;) {
+    // ordering by `id` too keeps the order fixed between pages
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .order('created_at', { ascending: false })
+      .order('id')
+      .range(all.length, all.length + 999)
+    if (error) throw error
+    all.push(...(data ?? []))
+    if ((data ?? []).length < 1000) return all
+  }
+}
+export const fetchAllProjects = () => fetchEvery('projects')
+
+export async function fetchProject(id: string) {
+  if (!supabase) return null
+  const { data, error } = await supabase.from('projects').select('*').eq('id', id).maybeSingle()
   if (error) throw error
-  return data ?? []
+  return data
+}
+
+/** Take down a project or one comment. For anyone but the teacher (or owner) the database deletes nothing. */
+export async function teacherDelete(table: 'projects' | 'peer_feedback', id: string | number) {
+  if (!supabase) return
+  const { data, error } = await supabase.from(table).delete().eq('id', id).select('id')
+  if (error) throw error
+  if (!data?.length) throw new Error('not deleted')
 }
 
 export async function deleteProject(id: string) {
@@ -578,12 +605,7 @@ export async function fetchFeedbackForProject(projectId: string) {
   return data ?? []
 }
 
-export async function fetchAllFeedback() {
-  if (!supabase) return []
-  const { data, error } = await supabase.from('peer_feedback').select('*')
-  if (error) throw error
-  return data ?? []
-}
+export const fetchAllFeedback = () => fetchEvery('peer_feedback')
 
 // ---------------------------------------------------------------------------
 // Rubric (teacher-scored, 4-level, per criterion)

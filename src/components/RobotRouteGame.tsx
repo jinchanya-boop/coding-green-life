@@ -221,7 +221,7 @@ export function RobotRouteGame({ onComplete }: { onComplete: (bonusScore: number
   }
 
   const runningLine = run.kind === 'running' ? run.line : run.kind === 'fail' ? run.line : undefined
-  const cell = 'min(11vw, 58px)'
+  const cell = `min(calc((100vw - 104px) / ${lv.cols}), 58px)` // page, board and gaps take 104px
 
   return (
     <div className="space-y-4">

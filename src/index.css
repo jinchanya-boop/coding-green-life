@@ -214,3 +214,16 @@ body {
 @keyframes tile-new { from { transform: scale(0.2); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .tile-pop { animation: tile-pop .2s ease; }
 .tile-new { animation: tile-new .18s ease .08s both; }
+
+/* ---------- Mission 4: city rescue ---------- */
+@keyframes fan-spin { to { transform: rotate(360deg); } }
+.fan-spin { animation: fan-spin .5s linear infinite; }
+@keyframes alarm-blink { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(1.15); } }
+.alarm-blink { animation: alarm-blink .8s ease-in-out infinite; }
+@keyframes drop-in { 0% { transform: translateY(-50px) rotate(-30deg); opacity: 0; } 100% { transform: translateY(0) rotate(0); opacity: 1; } }
+.drop-in { animation: drop-in .35s ease-out both; }
+@keyframes robot-stuck { 0%,100% { margin-left: -5px; } 50% { margin-left: 5px; } }
+.robot-stuck { animation: robot-stuck .12s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fan-spin, .alarm-blink, .drop-in, .robot-stuck { animation: none; }
+}

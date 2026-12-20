@@ -1,181 +1,125 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { DialogueScene, type DialogueLine } from '../components/DialogueScene'
+import { GreenGameLab, MyGamePlay, StyleStep, type LabResult } from '../components/GreenGameLab'
 import { MissionShell } from '../components/MissionShell'
 import { ReflectionForm, type ReflectionAnswers } from '../components/ReflectionForm'
-import { Mascot } from '../components/Mascot'
-import { GreenSorterGame, type SorterResult } from '../components/GreenSorterGame'
+import { RewardUnlockCard } from '../components/RewardUnlockCard'
 import { MISSIONS } from '../data/missions'
-import { ALGO_CHECK_QUESTIONS } from '../data/mission5Content'
 import { useStudent } from '../context/StudentContext'
-import { shuffleOptions } from '../lib/shuffle'
+import { MY_GAME_KEY, readMyGame, type MyGame } from '../games/lab/labContent'
+import { fluent } from '../lib/fluent'
 
 const mission = MISSIONS.find((m) => m.id === 'm5')!
-const OPTION_COLORS = ['#5EEAD4', '#F4B942', '#8FD694', '#38BDF8']
-
-type Stage = 'intro' | 'sort' | 'algoCheck' | 'reflect' | 'done'
+const INTRO: DialogueLine[] = [
+  { speaker: 'น้องกรีน', variant: 'green', text: 'ยินดีต้อนรับสู่ Green Game Lab! วันนี้เธอไม่ได้มาแค่เล่นเกม แต่มาสร้างเกมของตัวเอง' },
+  { speaker: 'น้องกรีน', variant: 'green', text: 'ในแล็บมีเกมที่ยังสร้างไม่เสร็จ เล่นแล้วแต้มไม่ขึ้น พลาดก็ไม่เป็นไร เพราะยังไม่มีใครใส่กฎให้' },
+  { speaker: 'น้องกรีน', variant: 'green', text: 'ใส่กฎให้ถูก แล้วปรับจนผู้ทดสอบทั้ง 3 คนสนุก คะแนนมาจากการออกแบบ ไม่ใช่ความไวของนิ้ว!' },
+]
+type Stage = 'intro' | 'mine' | 'restyle' | 'lab' | 'launch' | 'reflect' | 'done'
 
 export default function Mission5GreenSorter() {
   const navigate = useNavigate()
-  const { recordMissionResult } = useStudent()
+  const { recordMissionResult, profile, saveDraft } = useStudent()
   const [stage, setStage] = useState<Stage>('intro')
-  const [sortResult, setSortResult] = useState<SorterResult | null>(null)
-  const [checkIndex, setCheckIndex] = useState(0)
-  const [checkCorrect, setCheckCorrect] = useState(0)
-  const [checkSelected, setCheckSelected] = useState<number | null>(null)
-  const [checkFeedback, setCheckFeedback] = useState<{ correct: boolean; text: string } | null>(null)
-  const [finalScore, setFinalScore] = useState(0)
+  const [startedAt, setStartedAt] = useState(() => Date.now())
+  const [timeSeconds, setTimeSeconds] = useState(0)
+  const [result, setResult] = useState<LabResult | null>(null)
+  const game = readMyGame(profile?.drafts)
+  const score = result?.score ?? 0
 
-  const checkQ = ALGO_CHECK_QUESTIONS[checkIndex]
-  const { options: shuffledCheckOptions, correctIndex: shuffledCheckCorrectIndex } = useMemo(
-    () => shuffleOptions(checkQ.options, checkQ.correctIndex),
-    [checkQ]
-  )
-
-  const handleSortComplete = (result: SorterResult) => {
-    setSortResult(result)
-    setStage('algoCheck')
+  const go = (s: Stage) => {
+    setStage(s)
+    window.scrollTo({ top: 0 })
   }
-
-  const handleCheckAnswer = () => {
-    if (checkFeedback || checkSelected === null) return
-    const correct = checkSelected === shuffledCheckCorrectIndex
-    if (correct) setCheckCorrect((c) => c + 1)
-    setCheckFeedback({ correct, text: checkQ.explain })
-  }
-
-  const nextCheck = () => {
-    setCheckFeedback(null)
-    setCheckSelected(null)
-    if (checkIndex + 1 < ALGO_CHECK_QUESTIONS.length) {
-      setCheckIndex((i) => i + 1)
-    } else {
-      const total = (sortResult?.correctCount ?? 0) + (sortResult?.wrongCount ?? 0)
-      const accuracy = total > 0 ? (sortResult?.correctCount ?? 0) / total : 0
-      const score = Math.round(accuracy * 60 + (checkCorrect / ALGO_CHECK_QUESTIONS.length) * 40)
-      setFinalScore(score)
-      setStage('reflect')
-    }
-  }
-
-  const handleReflectionSubmit = (answers: ReflectionAnswers) => {
-    recordMissionResult(
-      'm5',
-      {
-        score: finalScore,
-        maxScore: 100,
-        correctCount: (sortResult?.correctCount ?? 0) + checkCorrect,
-        wrongCount: (sortResult?.wrongCount ?? 0) + (ALGO_CHECK_QUESTIONS.length - checkCorrect),
-        errorTypes: sortResult?.errorTypes ?? [],
-        timeSeconds: sortResult?.timeSeconds ?? 0,
-      },
-      answers
-    )
-    setStage('done')
+  const save = (g: MyGame) => saveDraft(MY_GAME_KEY, g)
+  const submit = (answers: ReflectionAnswers) => {
+    if (!result) return
+    recordMissionResult('m5', { score, maxScore: 100, correctCount: result.correct, wrongCount: result.errors.length, errorTypes: result.errors, timeSeconds }, answers)
+    go('done')
   }
 
   return (
-    <MissionShell mission={mission}>
+    <MissionShell mission={mission} focus={stage !== 'intro'} wide={stage === 'lab' || stage === 'restyle'}>
       {stage === 'intro' && (
-        <div className="space-y-5">
-          <Mascot mood="idle" message="รอบนี้ต้องไวและแม่นด้วยนะ! ยิ่งตอบถูกต่อกันยิ่งได้คอมโบโบนัส 🔥" />
-          <p className="text-sm leading-relaxed text-[var(--color-ink-dim)]">{mission.storyIntro}</p>
-          <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-            <p className="text-sm font-medium mb-1">เป้าหมายการเรียนรู้</p>
-            <p className="text-sm text-[var(--color-ink-dim)]">{mission.learningGoal}</p>
-          </div>
-          <button
-            onClick={() => setStage('sort')}
-            className="w-full rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)]"
-            style={{ background: 'var(--color-mint)' }}
-          >
-            เริ่มคัดแยกขยะ!
-          </button>
-        </div>
-      )}
-
-      {stage === 'sort' && <GreenSorterGame onComplete={handleSortComplete} />}
-
-      {stage === 'algoCheck' && checkQ && (
         <div className="space-y-4">
-          <p className="text-xs text-[var(--color-mint)]">
-            วิเคราะห์เกม · ข้อ {checkIndex + 1} / {ALGO_CHECK_QUESTIONS.length}
-          </p>
-          <Mascot
-            mood={!checkFeedback ? 'idle' : checkFeedback.correct ? 'great' : 'okay'}
-            message={!checkFeedback ? 'ลองคิดย้อนดูว่าเกมที่เพิ่งเล่นทำงานยังไง!' : checkFeedback.text}
+          <DialogueScene
+            lines={INTRO}
+            onDone={() => {
+              setStartedAt(Date.now())
+              go('lab')
+            }}
+            buttonLabel="🎮 เข้าแล็บสร้างเกม!"
           />
-          <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-            <p className="text-sm font-medium">{checkQ.prompt}</p>
-          </div>
-          <div className="space-y-2.5">
-            {shuffledCheckOptions.map((opt, idx) => {
-              const color = OPTION_COLORS[idx % OPTION_COLORS.length]
-              const isChosenCorrect = checkFeedback && idx === shuffledCheckCorrectIndex
-              const isPicked = checkSelected === idx
-              return (
-                <button
-                  key={idx}
-                  onClick={() => !checkFeedback && setCheckSelected(idx)}
-                  disabled={!!checkFeedback}
-                  className="w-full text-left rounded-xl py-2.5 px-3.5 text-sm border disabled:cursor-default flex items-center gap-2.5"
-                  style={{
-                    borderColor: isChosenCorrect ? 'var(--color-mint)' : isPicked ? 'var(--color-gold)' : 'var(--color-surface-3)',
-                    background: 'var(--color-surface-2)',
-                  }}
-                >
-                  <span
-                    className="w-7 h-7 rounded-full flex items-center justify-center text-xs shrink-0"
-                    style={{ background: `${color}22`, border: `1.5px solid ${color}` }}
-                  >
-                    {idx + 1}
-                  </span>
-                  {opt}
-                </button>
-              )
-            })}
-          </div>
-          {!checkFeedback ? (
-            <button
-              onClick={handleCheckAnswer}
-              disabled={checkSelected === null}
-              className="w-full rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)] disabled:opacity-40"
-              style={{ background: 'var(--color-mint)' }}
-            >
-              ยืนยันคำตอบ
-            </button>
-          ) : (
-            <button
-              onClick={nextCheck}
-              className="w-full rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)]"
-              style={{ background: 'var(--color-mint)' }}
-            >
-              ถัดไป →
-            </button>
+          {game && (
+            <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: 'var(--color-surface-2)', border: '2px solid var(--color-gold)' }}>
+              <img src={fluent(game.hero)} alt="" className="w-14 h-14 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="font-display font-bold break-words">{game.name}</p>
+                <p className="text-xs text-[var(--color-ink-dim)]">เกมของฉัน · สถิติ {game.best} แต้ม</p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <button className="btn-gold rounded-xl px-4 min-h-11 text-sm font-semibold" onClick={() => go('mine')}>
+                    ▶ เล่น
+                  </button>
+                  <button className="btn-ghost rounded-xl px-4 min-h-11 text-sm font-semibold" onClick={() => go('restyle')}>
+                    🎨 แต่งใหม่
+                  </button>
+                  <button className="btn-ghost rounded-xl px-4 min-h-11 text-sm font-semibold" onClick={() => navigate('/studio')}>
+                    🚀 ตู้เกมของห้อง
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       )}
 
-      {stage === 'reflect' && <ReflectionForm onSubmit={handleReflectionSubmit} />}
+      {stage === 'lab' && (
+        <GreenGameLab
+          onDone={(r) => {
+            setResult(r)
+            save(r.game)
+            setTimeSeconds(Math.round((Date.now() - startedAt) / 1000))
+            go('launch')
+          }}
+        />
+      )}
+      {stage === 'launch' && game && <MyGamePlay first game={game} onBest={(best) => save({ ...game, best })} onExit={() => go('reflect')} exitLabel="ไปสะท้อนความคิด →" />}
+      {stage === 'mine' && game && <MyGamePlay game={game} onBest={(best) => save({ ...game, best })} onExit={() => go('intro')} exitLabel="← กลับ" />}
+      {stage === 'restyle' && game && (
+        <StyleStep
+          game={game}
+          button="💾 บันทึก"
+          onDone={(g) => {
+            save(g)
+            go('mine')
+          }}
+        />
+      )}
+      {stage === 'reflect' && <ReflectionForm onSubmit={submit} />}
 
-      {stage === 'done' && (
+      {stage === 'done' && result && (
         <div className="text-center space-y-5 py-8">
-          <div className="text-5xl">{finalScore / 100 >= 0.6 ? '🏅' : '🌱'}</div>
-          <p className="font-display text-2xl font-semibold">คะแนน {finalScore} / 100</p>
-          {sortResult && sortResult.bestCombo >= 3 && (
-            <p className="text-xs" style={{ color: 'var(--color-gold)' }}>
-              🔥 คอมโบสูงสุด {sortResult.bestCombo} ครั้งติด!
+          <div className="text-5xl">{score >= 60 ? '🏅' : '🌱'}</div>
+          <p className="font-display text-2xl font-semibold">คะแนน {score} / 100</p>
+          <p className="text-sm text-[var(--color-ink-dim)]">{score >= 60 ? 'ภารกิจสำเร็จ! ปลดล็อกด่านถัดไปแล้ว' : 'ยังไม่ผ่านเกณฑ์ ลองสร้างใหม่อีกครั้งได้เลย'}</p>
+          <div className="rounded-2xl p-4 space-y-1" style={{ background: 'var(--color-surface-2)' }}>
+            <img src={fluent(result.game.hero)} alt="" className="w-16 h-16 mx-auto" />
+            <p className="font-display font-bold break-words">{result.game.name}</p>
+            <p className="text-sm">🧩 ใส่กฎครบ 4 ข้อ (ลองผิด {result.errors.length} ครั้ง)</p>
+            <p className="text-sm">
+              🎚️ ผู้ทดสอบสนุก {result.happy}/3 คน (ทดสอบ {result.tests} ครั้ง)
             </p>
-          )}
-          <p className="text-sm text-[var(--color-ink-dim)]">
-            {finalScore / 100 >= 0.6 ? 'ภารกิจสำเร็จ! ปลดล็อกด่านถัดไปแล้ว' : 'ยังไม่ผ่านเกณฑ์ ลองใหม่อีกครั้งได้เลย'}
-          </p>
-          <button
-            onClick={() => navigate('/world')}
-            className="rounded-lg px-6 py-3 font-display font-medium text-[var(--color-bg-deep)]"
-            style={{ background: 'var(--color-mint)' }}
-          >
-            กลับสู่ Green City
-          </button>
+          </div>
+          {score >= 60 && <RewardUnlockCard missionId="m5" />}
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <button onClick={() => navigate('/studio')} className="btn-gold rounded-xl px-6 py-3 font-display font-semibold">
+              🚀 ส่งขึ้นตู้เกมของห้อง
+            </button>
+            <button onClick={() => navigate('/world')} className="btn-primary rounded-xl px-6 py-3 font-display font-medium">
+              กลับสู่ Green City
+            </button>
+          </div>
         </div>
       )}
     </MissionShell>

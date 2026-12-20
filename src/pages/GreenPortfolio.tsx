@@ -4,7 +4,7 @@ import { AmbientBackground } from '../components/AmbientBackground'
 import { Avatar } from '../components/Avatar'
 import { MISSIONS } from '../data/missions'
 import { LAB_LEVELS } from '../data/codingLab'
-import { PROJECT_TYPES } from '../data/creatorStudioContent'
+import { projectType } from '../data/creatorStudioContent'
 import { SKILL_LABEL } from '../data/assessmentContent'
 import { fetchMyProjects, supabaseEnabled } from '../lib/supabase'
 import { useStudent } from '../context/StudentContext'
@@ -247,11 +247,11 @@ export default function GreenPortfolio() {
         <div>
           <p className="text-sm font-medium mb-2">🎨 ผลงานสร้างสรรค์ ({projects.length})</p>
           {projects.length === 0 ? (
-            <p className="text-xs text-[var(--color-ink-faint)]">ยังไม่มีผลงาน ลองไปสร้างที่ Creator Studio ดูสิ!</p>
+            <p className="text-xs text-[var(--color-ink-faint)]">ยังไม่มีผลงาน ลองส่งเกมขึ้นตู้เกมของห้องดูสิ!</p>
           ) : (
             <div className="space-y-1.5">
               {projects.map((p) => {
-                const t = PROJECT_TYPES.find((pt) => pt.id === p.project_type)
+                const t = projectType(p.project_type)
                 return (
                   <button
                     key={p.id}
@@ -259,7 +259,7 @@ export default function GreenPortfolio() {
                     className="w-full flex items-center gap-2.5 text-sm rounded-lg p-2.5 text-left"
                     style={{ background: 'var(--color-surface)' }}
                   >
-                    <span>{t?.icon ?? '🎨'}</span>
+                    <span>{t.icon}</span>
                     <span>{p.title}</span>
                   </button>
                 )

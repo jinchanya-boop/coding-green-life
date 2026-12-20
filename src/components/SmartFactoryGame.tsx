@@ -227,6 +227,22 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
         </p>
         <p className="font-display text-xl font-bold mt-0.5">{def.title}</p>
         <p className="text-sm mt-1 text-[var(--color-ink-dim)]">{def.story}</p>
+        <p className="font-display font-bold text-sm mt-3 text-[var(--color-gold)]">🎯 เครื่องต้องทำให้ได้แบบนี้</p>
+        <ul className="mt-1 space-y-1">
+          {def.spec.map((s) => (
+            <li key={s.bin} className="flex items-start gap-2 text-sm">
+              <span className="w-4 h-4 mt-0.5 rounded shrink-0" style={{ background: BIN_INFO[s.bin].color }} />
+              <span>
+                <b>{s.what}</b> → {s.how}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {phase === 'design' && (
+          <p className="text-sm mt-3 rounded-lg px-3 py-2" style={{ background: 'rgba(0,0,0,0.25)' }}>
+            👉 <b>วิธีทำ:</b> แตะช่องเส้นประในผังงาน → เลือกสิ่งที่จะใส่ในกรอบสีทอง → ครบแล้วกด “เปิดเครื่อง”
+          </p>
+        )}
       </div>
     </div>
   )
@@ -288,28 +304,29 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
     </div>
   )
   const down = (label?: string) => (
-    <div className="flex flex-col items-start pl-[86px] -my-0.5" style={{ color: '#fda4af' }}>
+    <div className="flex flex-col items-center w-[190px] -my-0.5" style={{ color: '#fda4af' }}>
       <span className="block w-0.5 h-3 bg-current" />
-      {label && <span className="text-[11px] font-bold -ml-4">{label}</span>}
+      {label && <span className="text-[11px] font-bold">{label}</span>}
       <span className="block w-0.5 h-3 bg-current" />
     </div>
   )
 
   const flowchart = (
     <div className="rounded-2xl p-4 overflow-x-auto" style={{ background: '#0c1f1c', border: '1px solid var(--color-surface-3)' }}>
-      <div className="min-w-[560px] space-y-0">
-        <div className="pl-[52px]">
+      {/* Everything is centred on a 190px column; the chart shrinks on phones so no bin is cut off */}
+      <div className={def.procSlots > 0 ? 'min-w-[500px] max-sm:[zoom:0.6]' : 'min-w-[390px] max-sm:[zoom:0.78]'}>
+        <div className="w-[190px] text-center">
           <span className="inline-block rounded-full px-5 py-1.5 text-sm font-bold" style={{ background: '#334155' }}>
             START
           </span>
         </div>
         {down()}
-        <div className="pl-[30px] relative">
+        <div className="w-[190px] text-center relative">
           <span className="inline-flex items-center gap-2 px-5 py-1.5 text-sm font-bold" style={{ background: '#0f766e', transform: 'skewX(-14deg)', boxShadow: active?.at === 'input' ? '0 0 0 4px rgba(251,191,36,0.6)' : undefined }}>
             <span style={{ transform: 'skewX(14deg)' }}>INPUT: ขยะ 1 ชิ้น</span>
           </span>
           {active?.at === 'input' && curItem && (
-            <span className="absolute left-[200px] top-0 flex items-center gap-2 text-sm">
+            <span className="absolute left-[200px] top-0 flex items-center gap-2 text-sm whitespace-nowrap">
               {itemBadge}
               <span className="font-semibold">{curItem.name}</span>
             </span>
@@ -343,28 +360,32 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
                   )}
                 </div>
                 {arrow('ใช่')}
+                {/* PROCESS boxes run top to bottom, like in a real flowchart */}
+                {r.procs.length > 0 && <div className="flex flex-col items-center gap-0.5 shrink-0">
                 {r.procs.map((p, s) => {
                   const here = active?.at === 'proc' && active.row === i && active.slot === s
                   return (
-                    <div key={s} className="flex items-center gap-2 relative">
+                    <div key={s} className="flex flex-col items-center relative">
+                      {s > 0 && <span className="text-[10px] leading-3" style={{ color: '#5eead4' }}>▼</span>}
                       {slotBtn(
                         { kind: 'proc', row: i, slot: s },
                         p ? (
-                          <span className="flex items-center gap-1">
-                            <img src={pic(PROCESSES[p].icon)} alt="" className="w-4 h-4" />
+                          <span className="flex items-center justify-center gap-1">
+                            <img src={pic(PROCESSES[p].icon)} alt="" className="w-4 h-4 shrink-0" />
                             {PROCESSES[p].label}
                           </span>
                         ) : (
                           <span className="opacity-70">PROCESS (ว่างได้)</span>
                         ),
                         !!p,
-                        { borderRadius: 4, ...(here ? { boxShadow: '0 0 0 4px rgba(251,191,36,0.7)' } : {}) },
+                        { borderRadius: 4, width: 124, ...(here ? { boxShadow: '0 0 0 4px rgba(251,191,36,0.7)' } : {}) },
                       )}
-                      {here && <span className="absolute -top-7 left-1/2 -translate-x-1/2">{itemBadge}</span>}
-                      {arrow()}
+                      {here && <span className="absolute -left-6 bottom-0">{itemBadge}</span>}
                     </div>
                   )
                 })}
+                </div>}
+                {r.procs.length > 0 && arrow()}
                 {binSlot({ kind: 'bin', row: i }, r.bin, i)}
               </div>
             </div>
@@ -378,7 +399,7 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
           {arrow()}
           {binSlot({ kind: 'else' }, flow.elseBin, 'else')}
         </div>
-        <div className="pl-[52px] pt-3">
+        <div className="w-[190px] text-center pt-3">
           <span className="inline-block rounded-full px-6 py-1.5 text-sm font-bold" style={{ background: '#334155' }}>
             END
           </span>
@@ -434,13 +455,14 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
   const itemsStrip = (
     <div className="rounded-xl p-3" style={{ background: 'var(--color-surface-2)' }}>
       <p className="text-xs text-[var(--color-ink-dim)] mb-2">ขยะที่จะทดสอบกับเครื่อง ({def.items.length} ชิ้น)</p>
-      <div className="flex flex-wrap gap-1.5">
+      <div className="grid grid-cols-3 gap-1.5">
         {def.items.map((it, i) => {
           const done = phase === 'run' && (i < ri || (i === ri && outcome !== 'running'))
           const r = runs[i]
           return (
-            <span key={i} title={it.name} className="relative rounded-lg p-1" style={{ background: i === ri && phase === 'run' ? 'rgba(251,191,36,0.25)' : 'rgba(255,255,255,0.06)' }}>
+            <span key={i} title={it.name} className="relative rounded-lg p-1 flex flex-col items-center text-center" style={{ background: i === ri && phase === 'run' ? 'rgba(251,191,36,0.25)' : 'rgba(255,255,255,0.06)' }}>
               <img src={pic(it.key)} alt={it.name} className="w-8 h-8" />
+              <span className="text-[10px] leading-tight mt-0.5">{it.name}</span>
               {done && r && <span className="absolute -right-1 -bottom-1 text-xs">{r.ok ? '✅' : '❌'}</span>}
             </span>
           )
@@ -455,7 +477,7 @@ export function SmartFactoryGame({ levels, onComplete }: { levels: LevelNo[]; on
     return (
       <div className="space-y-4 pop-in">
         {header}
-        <div className="grid md:grid-cols-[1fr_290px] gap-4 items-start">
+        <div className={`grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_290px] ${def.procSlots > 0 ? 'min-[860px]:grid-cols-[minmax(0,1fr)_220px]' : 'md:grid-cols-[minmax(0,1fr)_220px]'}`}>
           {flowchart}
           <div className="space-y-3">
             {phase === 'design' ? (

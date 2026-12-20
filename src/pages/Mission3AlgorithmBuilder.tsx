@@ -44,8 +44,10 @@ export default function Mission3AlgorithmBuilder() {
     setStage('done')
   }
 
+  const inFactory = stage === 'factoryA' || stage === 'factoryB'
+
   return (
-    <MissionShell mission={mission}>
+    <MissionShell mission={mission} focus={inFactory} wide={inFactory}>
       {stage === 'intro' && (
         <div className="space-y-5">
           <p className="text-sm leading-relaxed text-[var(--color-ink-dim)]">{mission.storyIntro}</p>

@@ -4,6 +4,8 @@ import { sfx } from '../lib/sfx'
 
 interface Props {
   correct: boolean
+  /** replaces the usual praise */
+  title?: string
   /** short knowledge note shown under the verdict (เกร็ดความรู้) */
   explain?: string
   /** shown only when the answer was wrong */
@@ -15,7 +17,7 @@ interface Props {
 const CORRECT_TITLES = ['เยี่ยมมาก! ตอบถูก', 'สุดยอดนักสืบ!', 'ถูกต้อง! เก่งมาก']
 
 /** Full-screen answer popup: celebrates a right answer, gently explains a wrong one. */
-export function AnswerFeedbackModal({ correct, explain, correctAnswer, onNext, nextLabel = 'ถัดไป →' }: Props) {
+export function AnswerFeedbackModal({ correct, title: ownTitle, explain, correctAnswer, onNext, nextLabel = 'ถัดไป →' }: Props) {
   const btn = useRef<HTMLButtonElement>(null)
   const [title] = useState(() => (correct ? CORRECT_TITLES[Math.floor(Math.random() * CORRECT_TITLES.length)] : 'ยังไม่ใช่นะ ลองดูอีกนิด'))
 
@@ -41,7 +43,7 @@ export function AnswerFeedbackModal({ correct, explain, correctAnswer, onNext, n
           {correct ? '✓' : '💡'}
         </div>
         <p className="font-display text-2xl font-bold" style={{ color: accent }}>
-          {title}
+          {ownTitle ?? title}
         </p>
         {!correct && correctAnswer && (
           <p className="text-sm text-[var(--color-ink)]">

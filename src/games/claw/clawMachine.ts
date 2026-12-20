@@ -1,0 +1,316 @@
+import { fluent } from '../../lib/fluent'
+import { JACKPOT_AT, topicOf, type Ball } from './clawContent'
+
+/** The machine itself: claw movement, and one draw function. No React, no questions. */
+export const CW = 640
+export const CH = 430
+const R = 40
+const RAIL_Y = 58
+const IDLE_Y = 128
+const MIN_X = 58
+const MAX_X = CW - 58
+/** nine places; odd ones sit in the back row, so each ball has its own x */
+export const SLOTS = Array.from({ length: 9 }, (_, i) => ({ x: 64 + i * 64, y: i % 2 ? 308 : 366 }))
+
+/** The ball the claw would take at x, or -1. */
+export function ballUnder(balls: Ball[], x: number): number {
+  const i = Math.max(0, Math.min(SLOTS.length - 1, Math.round((x - SLOTS[0].x) / 64)))
+  return balls[i] && !balls[i].gone ? i : -1
+}
+export const grabSpots = (balls: Ball[]) => balls.map((_, i) => SLOTS[i].x)
+
+export type ClawPhase = 'aim' | 'drop' | 'lift' | 'hold' | 'return'
+export class Claw {
+  x = CW / 2
+  y = IDLE_Y
+  target = CW / 2
+  /** -1, 0 or 1 while an arrow is held */
+  push = 0
+  phase: ClawPhase = 'aim'
+  /** 0 = closed, 1 = open */
+  grip = 1
+  held = -1
+  t = 0
+  private dropTo = 0
+  private fall = 0
+  /** this grab will lose the ball on the way up */
+  private slip = false
+  private from = { x: 0, y: 0 }
+
+  /** Returns what just happened, if anything. */
+  step(dt: number, balls: Ball[]): 'caught' | 'missed' | 'touch' | 'slipped' | 'back' | null {
+    this.t += dt
+    if (this.phase === 'aim') {
+      if (this.push) this.target = this.x + this.push * 400 * dt
+      this.target = Math.max(MIN_X, Math.min(MAX_X, this.target))
+      const d = this.target - this.x
+      this.x += this.push ? d : Math.sign(d) * Math.min(Math.abs(d), 900 * dt)
+      this.grip = Math.min(1, this.grip + dt * 4)
+    } else if (this.phase === 'drop') {
+      const slot = this.held >= 0 ? SLOTS[this.held].x : this.x
+      this.x += (slot - this.x) * Math.min(1, dt * 10)
+      this.y = Math.min(this.dropTo, this.y + 420 * dt)
+      if (this.y >= this.dropTo) {
+        this.grip -= dt * 4
+        if (this.grip <= 0.15) {
+          this.grip = 0.15
+          this.phase = 'lift'
+          return 'touch'
+        }
+      }
+    } else if (this.phase === 'lift') {
+      this.y = Math.max(IDLE_Y, this.y - 260 * dt)
+      if (this.slip && this.held >= 0 && this.y <= IDLE_Y + 45) {
+        this.letGo()
+        return 'slipped'
+      }
+      if (this.y <= IDLE_Y) {
+        if (this.held >= 0 && balls[this.held]) {
+          this.phase = 'hold'
+          return 'caught'
+        }
+        this.ready()
+        return 'missed'
+      }
+    } else if (this.phase === 'return') {
+      this.grip = Math.min(1, this.grip + dt * 5)
+      this.y = Math.max(IDLE_Y, this.y - 260 * dt)
+      this.fall = Math.min(1, this.fall + dt * 1.9)
+      if (this.fall >= 1 && this.y <= IDLE_Y) {
+        this.ready()
+        return 'back'
+      }
+    }
+    return null
+  }
+  grab(balls: Ball[], slip = false) {
+    if (this.phase !== 'aim') return
+    this.held = ballUnder(balls, this.x)
+    this.dropTo = (this.held >= 0 ? SLOTS[this.held].y : 350) - R - 24
+    this.push = 0
+    this.slip = slip
+    this.phase = 'drop'
+  }
+  /** after the question: the ball is won, or falls back for another try */
+  settle(won: boolean) {
+    if (won) return this.ready()
+    this.letGo()
+  }
+  private letGo() {
+    this.from = this.inClaw()
+    this.phase = 'return'
+    this.fall = 0
+  }
+  /** the ball swings on the way up, every time, so nobody can tell if it will hold */
+  private inClaw() {
+    const swing = this.phase === 'lift' ? Math.sin(this.t * 17) * 5 : 0
+    return { x: this.x + swing, y: this.y + R + 24 }
+  }
+  private ready() {
+    this.held = -1
+    this.phase = 'aim'
+    this.target = this.x
+  }
+  /** where a ball is drawn now */
+  ballAt(i: number) {
+    const s = SLOTS[i]
+    if (i !== this.held || this.phase === 'drop') return s
+    if (this.phase !== 'return') return this.inClaw()
+    const up = this.from
+    // falls, then one small bounce
+    const f = this.fall / 0.72
+    const k = f < 1 ? f * f : 1 - 0.16 * Math.sin(((f - 1) / 0.39) * Math.PI)
+    return { x: up.x + (s.x - up.x) * this.fall, y: up.y + (s.y - up.y) * k }
+  }
+}
+
+const cache = new Map<string, HTMLImageElement>()
+function img(key: string) {
+  let i = cache.get(key)
+  if (!i) {
+    i = new Image()
+    i.src = fluent(key)
+    cache.set(key, i)
+  }
+  return i
+}
+
+const GOLD_BALL = { color: '#f59e0b', dark: '#b45309' }
+function drawBall(g: CanvasRenderingContext2D, b: Ball, x: number, y: number, glow: boolean) {
+  const t = b.gold ? GOLD_BALL : topicOf(b.q.topic)
+  g.save()
+  if (glow || b.gold) {
+    g.shadowColor = b.gold ? '#fde047' : '#fff'
+    g.shadowBlur = 26
+  }
+  g.beginPath()
+  g.arc(x, y, R, 0, 7)
+  g.fillStyle = b.gold ? '#fde047' : '#f0fdfa'
+  g.fill()
+  if (b.gold) g.fill() // twice: a stronger glow
+  g.restore()
+  // coloured lower half, clear upper half, like a toy capsule
+  g.beginPath()
+  g.arc(x, y, R, 0, Math.PI)
+  g.fillStyle = t.color
+  g.fill()
+  g.fillStyle = t.dark
+  g.fillRect(x - R, y - 2, R * 2, 5)
+  const i = img(b.gold ? 'star_face' : topicOf(b.q.topic).pic)
+  const size = b.gold ? 58 : 42
+  if (i.complete && i.naturalWidth) g.drawImage(i, x - size / 2, y - size / 2 - 1, size, size)
+  g.beginPath()
+  g.arc(x, y, R, 0, 7)
+  g.lineWidth = glow ? 5 : 3
+  g.strokeStyle = glow ? '#fff' : t.dark
+  g.stroke()
+  g.beginPath()
+  g.ellipse(x - 16, y - 22, 10, 5, -0.7, 0, 7)
+  g.fillStyle = 'rgba(255,255,255,0.9)'
+  g.fill()
+}
+
+/** sparkles around the jackpot ball */
+function drawSparkles(g: CanvasRenderingContext2D, x: number, y: number, t: number) {
+  g.fillStyle = '#fef9c3'
+  for (let k = 0; k < 6; k++) {
+    const a = t * 1.3 + (k * Math.PI) / 3
+    const r = 4 + 4 * Math.abs(Math.sin(t * 4 + k))
+    const px = x + Math.cos(a) * (R + 9)
+    const py = y + Math.sin(a) * (R + 9)
+    g.beginPath()
+    for (let n = 0; n < 8; n++) {
+      const q = n % 2 ? r * 0.35 : r
+      g.lineTo(px + Math.cos((n * Math.PI) / 4) * q, py + Math.sin((n * Math.PI) / 4) * q)
+    }
+    g.fill()
+  }
+}
+
+/** jack = lamps lit for the jackpot */
+export function drawMachine(g: CanvasRenderingContext2D, claw: Claw, balls: Ball[], jack: number) {
+  const bg = g.createLinearGradient(0, 0, 0, CH)
+  bg.addColorStop(0, '#0f766e')
+  bg.addColorStop(0.65, '#134e4a')
+  bg.addColorStop(1, '#0b3b36')
+  g.fillStyle = bg
+  g.fillRect(0, 0, CW, CH)
+  // leaves and fireflies behind the glass
+  g.fillStyle = 'rgba(94,234,212,0.10)'
+  for (let k = 0; k < 7; k++) {
+    g.beginPath()
+    g.ellipse(50 + k * 92, 190 + (k % 3) * 26, 20, 62, (k % 2 ? 1 : -1) * 0.35, 0, 7)
+    g.fill()
+  }
+  for (let k = 0; k < 22; k++) {
+    g.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(claw.t * 1.4 + k))
+    g.fillStyle = '#fef08a'
+    g.beginPath()
+    g.arc((k * 137) % CW, 80 + ((k * 61) % 180) + Math.sin(claw.t + k) * 6, 2.4, 0, 7)
+    g.fill()
+  }
+  g.globalAlpha = 1
+
+  g.fillStyle = '#065f46'
+  g.fillRect(0, CH - 34, CW, 34)
+  g.fillStyle = '#10b981'
+  g.fillRect(0, CH - 38, CW, 6)
+
+  // light bulbs on the top edge
+  g.fillStyle = '#b45309'
+  g.fillRect(0, 0, CW, 42)
+  const full = jack >= JACKPOT_AT
+  const blink = Math.floor(claw.t * (full ? 6 : 3))
+  for (const k of [0, 1, 2, 13, 14, 15]) {
+    g.beginPath()
+    g.arc(20 + k * 40, 21, 8, 0, 7)
+    g.fillStyle = (k + blink) % 2 ? '#fde047' : '#fff7ed'
+    g.fill()
+  }
+  // jackpot sign: one lamp for each right answer
+  g.fillStyle = '#450a0a'
+  g.beginPath()
+  g.roundRect(126, 3, 388, 36, 12)
+  g.fill()
+  g.font = '800 25px system-ui, sans-serif'
+  g.textAlign = 'left'
+  g.textBaseline = 'middle'
+  g.fillStyle = full && blink % 2 ? '#fff' : '#fde047'
+  g.fillText('JACKPOT', 144, 22)
+  for (let k = 0; k < JACKPOT_AT; k++) {
+    g.beginPath()
+    g.arc(310 + k * 42, 21, 12, 0, 7)
+    g.fillStyle = k < jack ? (full && blink % 2 ? '#fff' : '#fde047') : '#7f1d1d'
+    g.fill()
+    g.lineWidth = 3
+    g.strokeStyle = k < jack ? '#f59e0b' : '#991b1b'
+    g.stroke()
+  }
+
+  const aim = claw.phase === 'aim' ? ballUnder(balls, claw.x) : -1
+  if (claw.phase === 'aim') {
+    g.setLineDash([9, 9])
+    g.lineWidth = 4
+    g.strokeStyle = aim >= 0 ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.3)'
+    g.beginPath()
+    g.moveTo(claw.x, claw.y + 40)
+    g.lineTo(claw.x, aim >= 0 ? SLOTS[aim].y - R - 6 : CH - 40)
+    g.stroke()
+    g.setLineDash([])
+  }
+  // back row first, the ball in the claw last
+  const order = [1, 3, 5, 7, 0, 2, 4, 6, 8].filter((i) => balls[i] && !balls[i].gone && i !== claw.held)
+  for (const i of order) {
+    drawBall(g, balls[i], SLOTS[i].x, SLOTS[i].y, i === aim)
+    if (balls[i].gold) drawSparkles(g, SLOTS[i].x, SLOTS[i].y, claw.t)
+  }
+  if (claw.held >= 0 && balls[claw.held] && !balls[claw.held].gone) {
+    const p = claw.ballAt(claw.held)
+    drawBall(g, balls[claw.held], p.x, p.y, true)
+    if (balls[claw.held].gold) drawSparkles(g, p.x, p.y, claw.t)
+  }
+
+  // rail, cable and claw
+  g.fillStyle = '#94a3b8'
+  g.fillRect(0, RAIL_Y - 6, CW, 12)
+  g.fillStyle = '#e2e8f0'
+  g.fillRect(0, RAIL_Y - 6, CW, 4)
+  g.fillStyle = '#f59e0b'
+  g.beginPath()
+  g.roundRect(claw.x - 34, RAIL_Y - 14, 68, 28, 8)
+  g.fill()
+  g.fillStyle = '#cbd5e1'
+  g.fillRect(claw.x - 4, RAIL_Y + 14, 8, claw.y - RAIL_Y - 32)
+  const spread = 12 + claw.grip * 24
+  g.lineWidth = 9
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  g.strokeStyle = '#f1f5f9'
+  for (const s of [-1, 1]) {
+    g.beginPath()
+    g.moveTo(claw.x + s * 14, claw.y + 4)
+    g.lineTo(claw.x + s * (30 + spread * 0.6), claw.y + 26)
+    g.lineTo(claw.x + s * (20 + spread * 0.75), claw.y + 62)
+    g.stroke()
+  }
+  g.lineCap = 'butt'
+  g.fillStyle = '#10b981'
+  g.beginPath()
+  g.arc(claw.x, claw.y - 2, 25, 0, 7)
+  g.fill()
+  g.lineWidth = 4
+  g.strokeStyle = '#064e3b'
+  g.stroke()
+  const face = img('frog')
+  if (face.complete && face.naturalWidth) g.drawImage(face, claw.x - 21, claw.y - 23, 42, 42)
+
+  // glass shine
+  g.fillStyle = 'rgba(255,255,255,0.07)'
+  g.beginPath()
+  g.moveTo(40, 36)
+  g.lineTo(130, 36)
+  g.lineTo(40, 330)
+  g.lineTo(0, 330)
+  g.lineTo(0, 170)
+  g.fill()
+}

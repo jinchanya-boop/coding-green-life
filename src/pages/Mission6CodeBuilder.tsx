@@ -11,12 +11,13 @@ import { useStudent } from '../context/StudentContext'
 const mission = MISSIONS.find((m) => m.id === 'm6')!
 
 const TUTORIAL_DIALOGUE: DialogueLine[] = [
-  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ยินดีต้อนรับสู่ Code Builder! ก่อนเริ่ม มารู้จักบล็อกพื้นฐานกันก่อนนะ' },
-  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'SET คือการตั้งค่าเริ่มต้นให้ตัวแปร เช่น SET count = 0 หมายถึงเริ่มนับจาก 0 ไว้ก่อน' },
-  { speaker: 'น้องกรีน', variant: 'green', text: 'แล้ว FOR EACH ล่ะ ทำหน้าที่อะไร?' },
-  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'FOR EACH คือการวนซ้ำไล่ดูข้อมูลทีละชิ้น เช่น ไล่ตรวจขยะทีละชิ้นในรายการทั้งหมด' },
-  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ส่วน IF...THEN คือการตรวจเงื่อนไข ถ้าเป็นจริงถึงจะทำคำสั่งที่อยู่ข้างในบล็อกนั้น' },
-  { speaker: 'น้องกรีน', variant: 'green', text: 'เข้าใจละ! พร้อมลุยเขียนโค้ดจริงแล้ว ไปกันเลย!' },
+  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ยินดีต้อนรับสู่ Code Builder! ที่ผ่านมาเราอ่านโค้ดจำลองกัน วันนี้จะได้เขียนภาษา Python ซึ่งเป็นภาษาที่นักพัฒนาใช้กันจริง ๆ' },
+  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'เก็บค่าลงตัวแปร เขียนชื่อ = ค่า ได้เลย เช่น count = 0 คือเริ่มนับจาก 0 ส่วนการแสดงผล ใช้ print(count)' },
+  { speaker: 'น้องกรีน', variant: 'green', text: 'แล้วถ้าอยากดูขยะทีละชิ้นล่ะ?' },
+  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ใช้ for item in waste_list: ระบบจะหยิบขยะจากรายการมาใส่ใน item ทีละชิ้นจนครบ' },
+  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ส่วน if item == "recycle": คือถามว่าชิ้นนี้ใช่ขยะรีไซเคิลไหม สังเกตว่าเทียบกันใช้ == สองตัว และท้ายบรรทัด for กับ if ต้องมี : เสมอ' },
+  { speaker: 'น้องกรีน', variant: 'green', text: 'แล้ว Python รู้ได้ยังไงว่าคำสั่งไหนอยู่ในลูป?' },
+  { speaker: 'โค้ชโค้ด', variant: 'gold', text: 'ดูจากการย่อหน้า! บรรทัดที่ย่อเข้าไปคืออยู่ข้างใน บรรทัดที่ชิดซ้ายคืออยู่ข้างนอก วางผิดที่นิดเดียว ผลลัพธ์เปลี่ยนเลยนะ' },
 ]
 
 type Stage = 'intro' | 'challenge1' | 'challenge2' | 'reflect' | 'done'
@@ -60,9 +61,11 @@ export default function Mission6CodeBuilder() {
 
       {stage === 'challenge1' && (
         <div className="space-y-3">
-          <p className="text-xs text-[var(--color-mint)]">โจทย์ที่ 1 / 2 · {CODE_CHALLENGES[0].title}</p>
           <CodeBuilderActivity
             challenge={CODE_CHALLENGES[0]}
+            step="โจทย์ที่ 1 / 2"
+            solvedText="print อยู่ชิดซ้าย นอกลูป for จึงแสดงผลครั้งเดียวตอนนับครบทุกชิ้นแล้ว"
+            nextLabel="โจทย์ต่อไป →"
             onSolved={(passed, attempts) => {
               setC1Passed(passed)
               setC1Attempts(attempts)
@@ -74,9 +77,11 @@ export default function Mission6CodeBuilder() {
 
       {stage === 'challenge2' && (
         <div className="space-y-3">
-          <p className="text-xs text-[var(--color-mint)]">โจทย์ที่ 2 / 2 · {CODE_CHALLENGES[1].title}</p>
           <CodeBuilderActivity
             challenge={CODE_CHALLENGES[1]}
+            step="โจทย์ที่ 2 / 2"
+            solvedText="โครงเดิม เปลี่ยนแค่เงื่อนไขใน if ก็นับขยะชนิดอื่นได้ นี่คือการนำโค้ดกลับมาใช้ใหม่"
+            nextLabel="ไปสะท้อนคิด →"
             onSolved={(passed, attempts) => {
               setC2Passed(passed)
               setC2Attempts(attempts)

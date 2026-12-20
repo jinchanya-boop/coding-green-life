@@ -14,6 +14,8 @@ import { GPAS_STEPS, MISSIONS, missionLockReason, xpToNextLevel } from '../data/
 import { checkInStreak, cityHealth, habitsOf } from '../data/greenHabits'
 import { supabaseEnabled } from '../lib/supabase'
 import { SyncBadge } from '../components/SyncBadge'
+import { DOLLS, dollsFound, openQuestions, readClaw } from '../games/claw/clawContent'
+import { fluent } from '../lib/fluent'
 
 function Tile({ icon, title, text, color, onClick }: { icon: string; title: string; text: string; color: string; onClick: () => void }) {
   return (
@@ -128,6 +130,23 @@ export default function StudentWorld() {
 
         <DailyGreenPanel />
 
+        <button
+          onClick={() => navigate('/claw')}
+          className="card-hover w-full rounded-2xl p-4 mb-8 text-left flex items-center gap-3"
+          style={{ background: 'linear-gradient(100deg,#0f766e,#134e4a)', border: '2px solid var(--color-gold)' }}
+        >
+          <img src={fluent('teddy_bear')} alt="" className="w-16 h-16 shrink-0 float-y" />
+          <span className="flex-1 min-w-0">
+            <span className="block font-display text-lg font-bold">ตู้คีบรักษ์โลก</span>
+            <span className="block text-xs">
+              {openQuestions(profile.missions).length ? 'คีบลูกบอล ตอบคำถามทบทวน ลุ้นแจ็คพอตและตัวลับ' : '🔒 ผ่านภารกิจ M01 แล้วมาคีบกัน'}
+            </span>
+          </span>
+          <span className="chip chip-gold shrink-0">
+            🧸 {dollsFound(readClaw(profile.drafts))}/{DOLLS.length}
+          </span>
+        </button>
+
         {/* ---------- Mission map grouped by GPAS 5 Steps ---------- */}
         <section className="mb-8">
           <div className="flex items-end justify-between mb-4">
@@ -222,13 +241,12 @@ export default function StudentWorld() {
             <Tile
               icon="🕹️"
               title="Green Arcade"
-              text={`เกมพักสมอง 3 เกม · มีตั๋ว ${profile.arcade?.tickets ?? 0} ใบ`}
+              text={`เกมพักสมอง 4 เกม · มีตั๋ว ${profile.arcade?.tickets ?? 0} ใบ`}
               color="#38BDF8"
               onClick={() => navigate('/arcade')}
             />
-            <Tile icon="🎨" title="Creator Studio" text="สร้างผลงานอิสระ ให้เพื่อน Feedback" color="#F4B942" onClick={() => navigate('/studio')} />
-            <Tile icon="👀" title="ผลงานเพื่อน" text="ดูและให้ดาว 6 ด้านอย่างสร้างสรรค์" color="#7DD3FC" onClick={() => navigate('/studio/browse')} />
-            <Tile icon="👥" title="เพื่อนไปถึงไหนแล้ว" text="เรียงตามชื่อ ไม่ใช่อันดับคะแนน" color="#9FB8AE" onClick={() => navigate('/progress')} />
+            <Tile icon="🎮" title="ตู้เกมของห้อง" text="ส่งเกมของเธอ เล่นเกมเพื่อน ให้ดาวกัน" color="#7DD3FC" onClick={() => navigate('/studio')} />
+            <Tile icon="🏆" title="TOP 10 และเพื่อนๆ" text="ใครเข้ามาแล้ว ใครอยู่ด่านไหน" color="#F4B942" onClick={() => navigate('/progress')} />
             {profile.postTest && (
               <Tile icon="🌟" title="แบบสำรวจความพึงพอใจ" text="บอกความรู้สึกของเธอให้ครูฟัง" color="#5EEAD4" onClick={() => navigate('/survey')} />
             )}

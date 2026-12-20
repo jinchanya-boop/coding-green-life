@@ -1,6 +1,9 @@
-import { useRef, useState } from 'react'
-import type { BlockDef, CodeChallenge } from '../data/mission6Content'
-import { runProgram } from '../data/mission6Content'
+import { useEffect, useRef, useState } from 'react'
+import { checkProgram, nextIndent, toSource, type BlockDef, type BlockKind, type CheckResult, type CodeChallenge, type PlacedBlock } from '../data/mission6Content'
+import { AnswerFeedbackModal } from './AnswerFeedbackModal'
+import { CodeEditor } from './CodeEditor'
+import { sfx } from '../lib/sfx'
+import { fluent } from '../lib/fluent'
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr]
@@ -11,263 +14,348 @@ function shuffle<T>(arr: T[]): T[] {
   return a
 }
 
-const KIND_COLOR: Record<string, string> = {
-  set: '#38BDF8',
-  forEachStart: '#A78BFA',
-  forEachEnd: '#A78BFA',
+const KIND_COLOR: Record<BlockKind, string> = {
+  var: '#38BDF8',
+  loop: '#A78BFA',
   if: '#FB923C',
-  else: '#FBBF24',
-  endIf: '#FB923C',
-  increment: '#4ADE80',
-  output: '#F4B942',
+  add: '#4ADE80',
+  print: '#F4B942',
 }
+const MAX_INDENT = 4
 
-interface DragPayload {
-  source: 'pool' | 'built'
-  blockId: string
-}
+type Mode = 'blocks' | 'type'
 
 export function CodeBuilderActivity({
   challenge,
+  step,
+  solvedText,
+  nextLabel,
   onSolved,
 }: {
   challenge: CodeChallenge
+  /** such as โจทย์ที่ 1 / 2 */
+  step: string
+  /** short knowledge note in the popup after a right program */
+  solvedText: string
+  nextLabel: string
   onSolved: (passed: boolean, attempts: number) => void
 }) {
+  const [mode, setMode] = useState<Mode>('blocks')
   const [pool, setPool] = useState<BlockDef[]>(() => shuffle(challenge.pool))
-  const [built, setBuilt] = useState<BlockDef[]>([])
+  const [built, setBuilt] = useState<PlacedBlock[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [typed, setTyped] = useState('')
   const [attempts, setAttempts] = useState(0)
-  const [runResult, setRunResult] = useState<{ trace: string[]; output: number | null; error?: string } | null>(null)
-  const [passed, setPassed] = useState(false)
-  const [dragOverIndex, setDragOverIndex] = useState<number | 'end' | null>(null)
-  const dragDataRef = useRef<DragPayload | null>(null)
+  const [result, setResult] = useState<CheckResult | null>(null)
+  const [celebrate, setCelebrate] = useState(false)
+  const [dragOver, setDragOver] = useState<number | null>(null)
+  const dragId = useRef<string | null>(null)
+  const consoleRef = useRef<HTMLDivElement>(null)
 
-  const addToEnd = (b: BlockDef) => {
-    if (passed) return
-    setRunResult(null)
-    setPool((p) => p.filter((x) => x.id !== b.id))
-    setBuilt((seq) => [...seq, b])
-  }
-  const insertAt = (b: BlockDef, index: number) => {
-    if (passed) return
-    setRunResult(null)
-    setPool((p) => p.filter((x) => x.id !== b.id))
-    setBuilt((seq) => {
-      const next = [...seq]
-      next.splice(index, 0, b)
-      return next
-    })
-  }
-  const removeBlock = (b: BlockDef) => {
-    if (passed) return
-    setRunResult(null)
-    setBuilt((seq) => seq.filter((x) => x.id !== b.id))
-    setPool((p) => [...p, b])
-  }
-  const reorder = (fromId: string, toIndex: number) => {
-    if (passed) return
-    setBuilt((seq) => {
-      const fromIndex = seq.findIndex((x) => x.id === fromId)
-      if (fromIndex === -1) return seq
-      const next = [...seq]
-      const [moved] = next.splice(fromIndex, 1)
-      const adjusted = fromIndex < toIndex ? toIndex - 1 : toIndex
-      next.splice(adjusted, 0, moved)
-      return next
-    })
-  }
-  const move = (index: number, dir: -1 | 1) => {
-    if (passed) return
-    const target = index + dir
-    if (target < 0 || target >= built.length) return
-    const next = [...built]
-    ;[next[index], next[target]] = [next[target], next[index]]
+  useEffect(() => {
+    if (result && !result.passed) consoleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [result])
+
+  const change = (next: PlacedBlock[]) => {
+    setResult(null)
     setBuilt(next)
   }
-
-  const handleRun = () => {
-    const attemptNumber = attempts + 1
-    setAttempts(attemptNumber)
-    const result = runProgram(built, challenge.dataset)
-    setRunResult(result)
-    if (!result.error && result.output === challenge.expectedOutput) {
-      setPassed(true)
-      onSolved(true, attemptNumber)
-    }
+  const addAt = (b: BlockDef, index: number) => {
+    setPool((p) => p.filter((x) => x.id !== b.id))
+    change([...built.slice(0, index), { ...b, indent: nextIndent(built[index - 1]) }, ...built.slice(index)])
+    setSelected(b.id)
   }
-
-  const giveUp = () => {
-    setPassed(true)
-    onSolved(false, attempts || 1)
+  const at = built.findIndex((b) => b.id === selected)
+  const shift = (by: -1 | 1) => change(built.map((b, i) => (i === at ? { ...b, indent: Math.min(MAX_INDENT, Math.max(0, b.indent + by)) } : b)))
+  const moveTo = (from: number, to: number) => {
+    const next = [...built]
+    const [b] = next.splice(from, 1)
+    next.splice(to, 0, b)
+    change(next)
   }
-
-  // compute indentation depth per row
-  const rows = indentRows(built)
-
-  const onPoolDragStart = (b: BlockDef) => () => {
-    dragDataRef.current = { source: 'pool', blockId: b.id }
+  const remove = () => {
+    const b = built[at]
+    change(built.filter((x) => x.id !== b.id))
+    setPool((p) => [...p, challenge.pool.find((x) => x.id === b.id)!])
+    setSelected(null)
   }
-  const onBuiltDragStart = (b: BlockDef) => () => {
-    dragDataRef.current = { source: 'built', blockId: b.id }
-  }
-  const handleDropAt = (index: number) => (e: React.DragEvent) => {
+  const dropAt = (index: number) => (e: React.DragEvent) => {
     e.preventDefault()
-    setDragOverIndex(null)
-    const payload = dragDataRef.current
-    dragDataRef.current = null
-    if (!payload) return
-    if (payload.source === 'pool') {
-      const block = pool.find((p) => p.id === payload.blockId)
-      if (block) insertAt(block, index)
-    } else {
-      reorder(payload.blockId, index)
-    }
+    e.stopPropagation()
+    setDragOver(null)
+    const id = dragId.current
+    dragId.current = null
+    const fromPool = pool.find((b) => b.id === id)
+    if (fromPool) return addAt(fromPool, index)
+    const from = built.findIndex((b) => b.id === id)
+    if (from >= 0) moveTo(from, from < index ? index - 1 : index)
   }
+  const over = (index: number) => (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragOver(index)
+  }
+
+  const source = mode === 'blocks' ? toSource(built) : typed
+  const run = () => {
+    setAttempts(attempts + 1)
+    const r = checkProgram(source, challenge)
+    setResult(r)
+    if (r.passed) setCelebrate(true)
+    else sfx.bad()
+  }
+  const switchMode = (m: Mode) => {
+    if (m === mode) return
+    // carry the blocks over, so nobody starts from an empty page
+    if (m === 'type' && !typed.trim()) setTyped(toSource(built))
+    setResult(null)
+    setMode(m)
+  }
+
+  const badLine = result?.error?.line
+  const data = `[${challenge.dataset.map((d) => `"${d}"`).join(', ')}]`
+  const tool = 'min-h-10 rounded-lg px-3 text-sm border border-[var(--color-surface-3)] text-[var(--color-ink)] disabled:opacity-35'
 
   return (
     <div className="space-y-4">
-      <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-        <p className="text-sm font-medium">{challenge.storySetup}</p>
-        <p className="text-xs text-[var(--color-ink-dim)] mt-1.5">
-          ข้อมูล {challenge.datasetLabel}: {challenge.dataset.length} รายการ — คำตอบที่ถูกต้องคือตัวเลข 1 ค่า
-        </p>
+      <TaskCard challenge={challenge} step={step} />
+
+      <div className="flex gap-2" role="group" aria-label="วิธีเขียนโค้ด">
+        {(['blocks', 'type'] as const).map((m) => (
+          <button
+            key={m}
+            onClick={() => switchMode(m)}
+            aria-pressed={mode === m}
+            className="flex-1 rounded-xl py-2.5 text-sm font-display font-medium border"
+            style={
+              mode === m
+                ? { borderColor: 'var(--color-mint)', background: 'rgba(94,234,212,0.14)', color: 'var(--color-mint)' }
+                : { borderColor: 'var(--color-surface-3)', color: 'var(--color-ink-dim)' }
+            }
+          >
+            {m === 'blocks' ? '🧩 ต่อบล็อก' : '⌨️ พิมพ์เอง'}
+          </button>
+        ))}
       </div>
 
-      <div>
-        <p className="text-xs text-[var(--color-ink-dim)] mb-2">โค้ดของเธอ — ลากบล็อกจากคลังมาวาง หรือแตะเพื่อต่อท้าย</p>
-        <div
-          className="rounded-xl p-3 font-mono text-xs space-y-1 min-h-24"
-          style={{ background: '#0B1E19', border: '1px solid var(--color-surface-3)' }}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragOverIndex('end')
-          }}
-          onDrop={handleDropAt(built.length)}
-        >
-          {rows.length === 0 && <p className="text-[var(--color-ink-faint)] italic">// ยังไม่มีโค้ด — ลากบล็อกจากคลังด้านล่างมาวางตรงนี้</p>}
-          {rows.map(({ block, depth: d }, i) => (
-            <div
-              key={block.id}
-              draggable={!passed}
-              onDragStart={onBuiltDragStart(block)}
-              onDragOver={(e) => {
-                e.preventDefault()
-                setDragOverIndex(i)
-              }}
-              onDrop={handleDropAt(i)}
-              className="flex items-center gap-2 rounded px-1.5 py-1"
-              style={{
-                paddingLeft: 8 + d * 18,
-                background: dragOverIndex === i ? 'rgba(94,234,212,0.1)' : 'transparent',
-                outline: dragOverIndex === i ? '1px dashed var(--color-mint)' : 'none',
-              }}
-            >
-              <span className="text-[var(--color-ink-faint)] w-4 shrink-0">{i + 1}</span>
-              <button
-                onClick={() => removeBlock(block)}
-                disabled={passed}
-                style={{ color: KIND_COLOR[block.kind] }}
-                className="disabled:cursor-default text-left"
-              >
-                {block.label}
-              </button>
-              {!passed && (
-                <span className="flex gap-0.5 ml-auto shrink-0">
-                  <button onClick={() => move(i, -1)} className="text-[var(--color-ink-faint)] hover:text-[var(--color-ink)] px-0.5">▲</button>
-                  <button onClick={() => move(i, 1)} className="text-[var(--color-ink-faint)] hover:text-[var(--color-ink)] px-0.5">▼</button>
-                </span>
-              )}
-            </div>
-          ))}
+      <div className="rounded-xl overflow-hidden" style={{ background: '#0B1E19', border: '1px solid var(--color-surface-3)' }}>
+        <div className="flex items-center justify-between px-4 py-2 text-xs text-[var(--color-ink-dim)]" style={{ background: 'rgba(255,255,255,0.04)' }}>
+          <span className="font-mono">🐍 green_city.py</span>
+          <span>ภาษา Python</span>
         </div>
-      </div>
+        <div className="px-4 py-2.5 font-mono text-[13px] leading-relaxed border-b border-[var(--color-surface-3)] text-[var(--color-ink-dim)]">
+          <p className="opacity-70"># ข้อมูลที่เตรียมไว้ให้แล้ว ใช้ได้เลย</p>
+          <p className="break-words">
+            <span className="text-[var(--color-ink)]">waste_list</span> = {data}
+          </p>
+        </div>
 
-      {!passed && (
-        <div>
-          <p className="text-xs text-[var(--color-ink-dim)] mb-2">คลังบล็อก</p>
-          <div className="flex flex-wrap gap-2">
-            {pool.map((b) => (
-              <div
+        {mode === 'blocks' ? (
+          <div className="p-2 font-mono text-[13px] sm:text-sm min-h-28" onDragOver={over(built.length)} onDragLeave={() => setDragOver(null)} onDrop={dropAt(built.length)}>
+            {built.length === 0 && <p className="p-2 text-[var(--color-ink-dim)]"># แตะบล็อกด้านล่าง หรือลากมาวางตรงนี้</p>}
+            {built.map((b, i) => (
+              <button
                 key={b.id}
                 draggable
-                onDragStart={onPoolDragStart(b)}
-                onClick={() => addToEnd(b)}
-                className="font-mono text-xs rounded-md px-2.5 py-1.5 border cursor-grab"
-                style={{ borderColor: KIND_COLOR[b.kind], color: KIND_COLOR[b.kind], background: `${KIND_COLOR[b.kind]}14` }}
+                onClick={() => setSelected(b.id)}
+                onDragStart={() => {
+                  dragId.current = b.id
+                  setSelected(b.id)
+                }}
+                onDragOver={over(i)}
+                onDrop={dropAt(i)}
+                aria-pressed={selected === b.id}
+                className="w-full flex items-stretch gap-2 rounded-md px-1.5 min-h-9 text-left"
+                style={{
+                  background: badLine === i + 1 ? 'rgba(242,118,92,0.2)' : selected === b.id ? 'rgba(94,234,212,0.12)' : 'transparent',
+                  boxShadow: dragOver === i ? 'inset 0 2px 0 var(--color-mint)' : selected === b.id ? 'inset 3px 0 0 var(--color-mint)' : 'none',
+                }}
               >
-                {b.label}
-              </div>
+                <span className="w-5 shrink-0 self-center text-right text-[var(--color-ink-dim)]">{i + 1}</span>
+                {Array.from({ length: b.indent }, (_, k) => (
+                  <span key={k} className="w-4 sm:w-7 shrink-0 border-l border-dashed border-[rgba(94,234,212,0.35)] ml-1" />
+                ))}
+                <span className="self-center whitespace-nowrap" style={{ color: KIND_COLOR[b.kind] }}>
+                  {b.code}
+                </span>
+              </button>
             ))}
+            {dragOver === built.length && built.length > 0 && <div className="h-0.5 bg-[var(--color-mint)]" />}
           </div>
-        </div>
-      )}
+        ) : (
+          <CodeEditor value={typed} badLine={badLine} onChange={(v) => (setResult(null), setTyped(v))} />
+        )}
+      </div>
 
-      {runResult && (
-        <div
-          className="rounded-lg p-3.5 text-xs font-mono space-y-1"
-          style={{
-            background: runResult.error || runResult.output !== challenge.expectedOutput ? 'rgba(242,118,92,0.1)' : 'rgba(94,234,212,0.1)',
-            color: 'var(--color-ink)',
-          }}
-        >
-          <p className="text-[var(--color-mint)] font-display font-medium mb-1 not-italic">▶ ผลการรัน (Console)</p>
-          {runResult.error ? (
-            <p style={{ color: 'var(--color-coral)' }}>⚠ Error: {runResult.error}</p>
-          ) : (
-            <>
-              {runResult.trace.slice(-6).map((line, i) => (
-                <p key={i} className="text-[var(--color-ink-dim)]">
-                  {line}
-                </p>
+      {mode === 'blocks' ? (
+        <>
+          {built.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm text-[var(--color-ink-dim)]">{at >= 0 ? `ปรับบรรทัดที่ ${at + 1}` : 'แตะบรรทัดที่อยากปรับ'}</p>
+              <div className="flex flex-wrap gap-2">
+                <button className={tool} disabled={at < 0 || built[at].indent === 0} onClick={() => shift(-1)}>⇤ เลื่อนซ้าย</button>
+                <button className={tool} disabled={at < 0 || built[at].indent === MAX_INDENT} onClick={() => shift(1)}>⇥ ย่อหน้าเข้า</button>
+                <button className={tool} disabled={at < 1} onClick={() => moveTo(at, at - 1)}>▲ ขึ้น</button>
+                <button className={tool} disabled={at < 0 || at === built.length - 1} onClick={() => moveTo(at, at + 1)}>▼ ลง</button>
+                <button className={tool} disabled={at < 0} onClick={remove}>✕ เอาออก</button>
+              </div>
+            </div>
+          )}
+          <div>
+            <p className="text-sm text-[var(--color-ink-dim)] mb-2">คลังบล็อก (มีบล็อกหลอกปนอยู่ ใช้ไม่ครบก็ได้)</p>
+            <div className="flex flex-wrap gap-2">
+              {pool.map((b) => (
+                <button
+                  key={b.id}
+                  draggable
+                  onDragStart={() => (dragId.current = b.id)}
+                  onClick={() => addAt(b, built.length)}
+                  className="font-mono text-[13px] sm:text-sm rounded-lg px-3 min-h-10 border cursor-grab"
+                  style={{ borderColor: KIND_COLOR[b.kind], color: KIND_COLOR[b.kind], background: `${KIND_COLOR[b.kind]}14` }}
+                >
+                  {b.code}
+                </button>
               ))}
-              <p className="mt-1.5" style={{ color: runResult.output === challenge.expectedOutput ? 'var(--color-mint)' : 'var(--color-coral)' }}>
-                {runResult.output === challenge.expectedOutput
-                  ? `✅ ผลลัพธ์ถูกต้อง! (${runResult.output})`
-                  : `❌ ได้ผลลัพธ์ ${runResult.output ?? 'ไม่มี'} แต่ควรจะได้ค่าที่ถูกต้อง ลองตรวจโค้ดอีกครั้ง`}
-              </p>
-            </>
+            </div>
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-[var(--color-ink-dim)]">
+          กด Enter หลังเครื่องหมาย : จะย่อหน้าให้เอง กด Backspace ที่ต้นบรรทัดเพื่อเลื่อนกลับมาทางซ้าย
+        </p>
+      )}
+
+      <div className="rounded-xl p-3.5 text-sm" style={{ background: 'rgba(94,234,212,0.07)' }}>
+        💡 Python ใช้<b className="text-[var(--color-mint)]">การย่อหน้า</b>บอกว่าคำสั่งไหนอยู่ใน for หรือ if ไม่ต้องมี END เหมือนโค้ดจำลอง
+      </div>
+
+      {result && !result.passed && (
+        <div ref={consoleRef} className="rounded-xl p-4 space-y-3" style={{ background: '#0B1E19', border: '1px solid var(--color-coral)' }}>
+          <p className="text-sm text-[var(--color-mint)] font-display font-medium">▶ ผลการรัน</p>
+          {result.prints.length > 0 && (
+            <pre className="font-mono text-sm text-[var(--color-ink)] whitespace-pre-wrap max-h-40 overflow-y-auto">{result.prints.slice(0, 50).join('\n')}</pre>
           )}
+          {result.error ? (
+            <div className="text-sm" style={{ color: 'var(--color-coral)' }}>
+              <p className="font-mono font-medium">
+                {result.error.kind} บรรทัดที่ {result.error.line}
+              </p>
+              <p className="mt-1">{result.error.message}</p>
+            </div>
+          ) : (
+            <p className="text-sm" style={{ color: 'var(--color-coral)' }}>{result.hint}</p>
+          )}
+          {!result.error && <Rounds result={result} />}
         </div>
       )}
 
-      {!passed ? (
-        <div className="flex gap-3">
-          <button
-            onClick={handleRun}
-            disabled={built.length === 0}
-            className="flex-1 rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)] disabled:opacity-40"
-            style={{ background: 'var(--color-mint)' }}
-          >
-            ▶ RUN
+      <div className="flex gap-3">
+        <button
+          onClick={run}
+          disabled={!source.trim()}
+          className="flex-1 rounded-lg py-3 font-display font-medium text-[var(--color-bg-deep)] disabled:opacity-40"
+          style={{ background: 'var(--color-mint)' }}
+        >
+          ▶ RUN
+        </button>
+        {attempts >= 3 && !celebrate && (
+          <button onClick={() => onSolved(false, attempts)} className="rounded-lg py-3 px-4 text-sm border border-[var(--color-surface-3)] text-[var(--color-ink-dim)]">
+            ไปต่อ
           </button>
-          {attempts >= 3 && (
-            <button onClick={giveUp} className="rounded-lg py-3 px-4 text-sm border border-[var(--color-surface-3)] text-[var(--color-ink-dim)]">
-              ไปต่อ
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="rounded-lg p-3.5 text-sm text-center" style={{ background: 'rgba(94,234,212,0.12)', color: 'var(--color-mint)' }}>
-          {runResult?.output === challenge.expectedOutput ? `โปรแกรมทำงานถูกต้อง! (${attempts} ครั้งที่ลอง)` : `ไปต่อ (${attempts} ครั้งที่ลอง)`}
-        </div>
+        )}
+      </div>
+
+      {celebrate && (
+        <AnswerFeedbackModal
+          correct
+          title={`แสดงผล ${result?.prints[0] ?? ''} ถูกต้อง!`}
+          explain={solvedText}
+          nextLabel={nextLabel}
+          onNext={() => onSolved(true, attempts)}
+        />
       )}
     </div>
   )
 }
 
-function indentRows(built: BlockDef[]): { block: BlockDef; depth: number }[] {
-  const rows: { block: BlockDef; depth: number }[] = []
-  let depth = 0
-  for (const b of built) {
-    let thisDepth = depth
-    if (b.kind === 'forEachEnd' || b.kind === 'endIf') {
-      depth = Math.max(0, depth - 1)
-      thisDepth = depth
-    } else if (b.kind === 'else') {
-      thisDepth = Math.max(0, depth - 1)
-    }
-    rows.push({ block: b, depth: thisDepth })
-    if (b.kind === 'forEachStart' || b.kind === 'if') depth++
-  }
-  return rows
+// Each kind of waste in the colour of its bin
+const WASTE: Record<string, { color: string; pics: string[] }> = {
+  recycle: { color: '#FACC15', pics: ['canned_food', 'newspaper', 'beverage_box'] },
+  organic: { color: '#4ADE80', pics: ['banana', 'red_apple'] },
+  general: { color: '#60A5FA', pics: ['sponge', 'candy'] },
+  hazardous: { color: '#F87171', pics: ['battery', 'light_bulb', 'pill', 'oil_drum'] },
+}
+
+function TaskCard({ challenge, step }: { challenge: CodeChallenge; step: string }) {
+  const { dataset } = challenge
+  const ref = useRef<HTMLElement>(null)
+  // a new task starts with the task in view, not where the last one ended
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'start' })
+  }, [])
+  return (
+    <section
+      ref={ref}
+      className="scroll-mt-5 rounded-2xl p-4 sm:p-6 space-y-4"
+      style={{ background: 'linear-gradient(160deg, #24483c, #17332c)', border: '2px solid var(--color-gold)', boxShadow: '0 10px 36px rgba(244,185,66,0.16)' }}
+    >
+      <div className="space-y-2">
+        <span className="inline-block rounded-full px-3.5 py-1 text-sm font-display font-semibold text-[var(--color-bg-deep)]" style={{ background: 'var(--color-gold)' }}>
+          {step}
+        </span>
+        <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--color-gold)]">{challenge.title}</h2>
+        <p className="text-base sm:text-lg leading-relaxed text-[var(--color-ink)]">{challenge.storySetup}</p>
+      </div>
+
+      <ul className="grid grid-cols-4 sm:grid-cols-7 gap-2" aria-label="ขยะใน waste_list">
+        {dataset.map((type, i) => {
+          const w = WASTE[type]
+          const nth = dataset.slice(0, i).filter((t) => t === type).length
+          return (
+            <li key={i} className="rounded-xl pt-2 pb-1.5 text-center min-w-0" style={{ background: 'rgba(5,20,16,0.45)', borderBottom: `3px solid ${w.color}` }}>
+              <img src={fluent(w.pics[nth % w.pics.length])} alt="" className="w-9 h-9 sm:w-11 sm:h-11 mx-auto object-contain" />
+              <span className="block mt-1 font-mono text-[11px] sm:text-xs" style={{ color: w.color }}>{type}</span>
+            </li>
+          )
+        })}
+      </ul>
+
+      <p className="rounded-xl px-4 py-3 text-base sm:text-lg font-display font-semibold text-[var(--color-ink)]" style={{ background: 'rgba(244,185,66,0.16)' }}>
+        🎯 เป้าหมาย: {challenge.task}
+      </p>
+    </section>
+  )
+}
+
+/** The variables after each round of the loop: shows where the counting goes wrong */
+function Rounds({ result }: { result: CheckResult }) {
+  const rounds = result.rounds.slice(0, 12)
+  const names = [...new Set(rounds.flatMap((r) => Object.keys(r.vars)))]
+  if (!rounds.length) return null
+  return (
+    <div className="overflow-x-auto">
+      <table className="font-mono text-[13px] text-left">
+        <thead className="text-[var(--color-ink-dim)]">
+          <tr>
+            <th className="pr-5 font-normal">รอบ</th>
+            <th className="pr-5 font-normal">ข้อมูล</th>
+            {names.map((n) => (
+              <th key={n} className="pr-5 font-normal">{n}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rounds.map((r, i) => (
+            <tr key={i}>
+              <td className="pr-5 text-[var(--color-ink-dim)]">{i + 1}</td>
+              <td className="pr-5">{r.item}</td>
+              {names.map((n) => (
+                <td key={n} className="pr-5 text-[var(--color-gold)]">{r.vars[n] ?? '–'}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }

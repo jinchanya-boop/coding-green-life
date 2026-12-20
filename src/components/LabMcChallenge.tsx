@@ -20,7 +20,12 @@ export function LabMcChallenge({ challenge, onAnswered }: { challenge: McChallen
   return (
     <div className="space-y-4">
       <div className="bg-[var(--color-surface)] rounded-xl p-4 border border-[var(--color-surface-3)]">
-        <p className="text-sm font-medium">{challenge.prompt}</p>
+        <p className="font-medium">{challenge.prompt}</p>
+        {challenge.code && (
+          <pre className="mt-3 rounded-lg px-4 py-3 font-mono text-[15px] leading-7 overflow-x-auto" style={{ background: '#0B1E19' }} aria-label="โค้ด Python">
+            {challenge.code}
+          </pre>
+        )}
       </div>
       <div className="space-y-2.5">
         {options.map((opt, idx) => {

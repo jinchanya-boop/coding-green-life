@@ -20,11 +20,12 @@ const ClassProgress = lazy(() => import('./pages/ClassProgress'))
 const CreatorStudioHub = lazy(() => import('./pages/CreatorStudioHub'))
 const NewProject = lazy(() => import('./pages/NewProject'))
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'))
-const BrowseProjects = lazy(() => import('./pages/BrowseProjects'))
+const TeacherGames = lazy(() => import('./pages/TeacherGames'))
 const GreenPortfolio = lazy(() => import('./pages/GreenPortfolio'))
 const SatisfactionSurvey = lazy(() => import('./pages/SatisfactionSurvey'))
 const TeacherAccounts = lazy(() => import('./pages/TeacherAccounts'))
 const GreenArcade = lazy(() => import('./pages/GreenArcade'))
+const ClawReview = lazy(() => import('./pages/ClawReview'))
 
 function RequireProfile({ children }: { children: React.ReactElement }) {
   const { profile } = useStudent()
@@ -145,12 +146,22 @@ function Routed() {
         <Route path="/teacher" element={<TeacherDashboard />} />
         <Route path="/teacher/evidence" element={<EvidenceReport />} />
         <Route path="/teacher/accounts" element={<TeacherAccounts />} />
+        <Route path="/teacher/games" element={<TeacherGames />} />
+        <Route path="/teacher/board" element={<ClassProgress teacher />} />
       </Route>
       <Route
         path="/arcade"
         element={
           <RequireProfile>
             <GreenArcade />
+          </RequireProfile>
+        }
+      />
+      <Route
+        path="/claw"
+        element={
+          <RequireProfile>
+            <ClawReview />
           </RequireProfile>
         }
       />
@@ -179,13 +190,14 @@ function Routed() {
         }
       />
       <Route
-        path="/studio/browse"
+        path="/studio/edit/:projectId"
         element={
           <RequireProfile>
-            <BrowseProjects />
+            <NewProject />
           </RequireProfile>
         }
       />
+      <Route path="/studio/browse" element={<Navigate to="/studio" replace />} />
       <Route
         path="/studio/project/:projectId"
         element={

@@ -66,6 +66,8 @@ export interface LevelDef {
   concept: string
   title: string
   story: string
+  /** what the finished machine must do, one line per bin (the “spec” the student turns into a flowchart) */
+  spec: { bin: WasteCategory; what: string; how: string }[]
   /** number of IF diamonds before the final ELSE */
   ifs: number
   /** level 3: each YES branch has process slots */
@@ -86,7 +88,11 @@ export const LEVELS: Record<LevelNo, LevelDef> = {
     level: 1,
     concept: 'IF-ELSE',
     title: 'เครื่องคัดแยก 2 ทาง',
-    story: 'เครื่องคัดแยกรุ่นแรกมีแค่ 2 ถัง ออกแบบเงื่อนไขให้ขยะรีไซเคิลไปถังเหลือง ที่เหลือไปถังน้ำเงิน',
+    story: 'เครื่องรุ่นแรกมีแค่ 2 ถัง ช่วยเลือกคำถาม 1 ข้อให้เครื่องใช้แยกขยะ',
+    spec: [
+      { bin: 'recycle', what: 'ขยะรีไซเคิล', how: 'ลงถังเหลือง' },
+      { bin: 'general', what: 'ขยะที่เหลือทั้งหมด', how: 'ลงถังน้ำเงิน' },
+    ],
     ifs: 1,
     procSlots: 0,
     conds: ['green', 'recyclable', 'big'],
@@ -107,7 +113,13 @@ export const LEVELS: Record<LevelNo, LevelDef> = {
     level: 2,
     concept: 'IF ซ้อน IF (ELSE IF)',
     title: 'เครื่องคัดแยก 4 ถัง',
-    story: 'อัปเกรดเครื่องเป็น 4 ถังตามสีถังขยะของไทย ต้องใช้ IF หลายข้อต่อกัน ถ้าข้อแรกไม่ใช่ ก็ไปถามข้อถัดไป',
+    story: 'เครื่องใหม่มี 4 ถัง คำถามข้อเดียวไม่พอแล้ว ถ้าข้อแรกตอบ "ไม่ใช่" ให้ถามข้อถัดไปเรื่อย ๆ',
+    spec: [
+      { bin: 'organic', what: 'เศษอาหารและพืช', how: 'ลงถังเขียว' },
+      { bin: 'recycle', what: 'ขยะรีไซเคิล', how: 'ลงถังเหลือง' },
+      { bin: 'hazardous', what: 'ขยะมีสารอันตราย', how: 'ลงถังแดง' },
+      { bin: 'general', what: 'ขยะที่เหลือทั้งหมด', how: 'ลงถังน้ำเงิน' },
+    ],
     ifs: 3,
     procSlots: 0,
     conds: ['organic', 'green', 'recyclable', 'big', 'hazard'],
@@ -135,8 +147,12 @@ export const LEVELS: Record<LevelNo, LevelDef> = {
     level: 3,
     concept: 'PROCESS (Re-form)',
     title: 'เตรียมขยะก่อนรีไซเคิล',
-    story:
-      'โรงงานรีไซเคิลรับเฉพาะขวดและกระป๋องที่สะอาดและแบน เพิ่มกล่อง PROCESS ในทางของขยะรีไซเคิลให้ถูกลำดับ ทางอื่นไม่ต้องมี PROCESS',
+    story: 'ขยะรีไซเคิลยังเปื้อนและกินที่ ต้องเตรียมให้พร้อมก่อนลงถัง ขั้นตอนเตรียมนี้ใส่ในช่อง PROCESS',
+    spec: [
+      { bin: 'recycle', what: 'ขยะรีไซเคิล', how: 'ต้องสะอาดและแบนก่อน (ทำอะไรก่อนดีนะ?) แล้วลงถังเหลือง' },
+      { bin: 'hazardous', what: 'ขยะมีสารอันตราย', how: 'ลงถังแดงทันที ปล่อยช่อง PROCESS ว่างไว้' },
+      { bin: 'general', what: 'ขยะที่เหลือทั้งหมด', how: 'ลงถังน้ำเงินทันที' },
+    ],
     ifs: 2,
     procSlots: 2,
     conds: ['recyclable', 'big', 'hazard', 'green'],

@@ -1,203 +1,106 @@
-export type InstrKind = 'set' | 'forEachStart' | 'forEachEnd' | 'if' | 'else' | 'endIf' | 'increment' | 'output'
+import { runPython, type PyResult } from '../lib/miniPython'
+
+export type BlockKind = 'var' | 'loop' | 'if' | 'add' | 'print'
 
 export interface BlockDef {
   id: string
-  kind: InstrKind
-  label: string
-  varName?: string
-  value?: number
-  itemVar?: string
-  condField?: string
-  condValue?: string
-  incrementBy?: number
-  outputVar?: string
+  kind: BlockKind
+  code: string
 }
 
-export interface DatasetItem {
-  [key: string]: string
+/** A block placed in the program, with its indentation level (1 level = 4 spaces) */
+export interface PlacedBlock extends BlockDef {
+  indent: number
 }
 
 export interface CodeChallenge {
   id: string
   title: string
   storySetup: string
-  datasetLabel: string
-  dataset: DatasetItem[]
-  expectedOutput: number
+  /** what the program has to print, in words */
+  task: string
+  /** the kind of waste being counted */
+  target: string
+  dataset: string[]
+  /** a second list, so print(3) or a wrong condition that happens to fit does not pass */
+  secondDataset: string[]
   pool: BlockDef[]
 }
 
 export const CODE_CHALLENGES: CodeChallenge[] = [
   {
     id: 'cb1',
-    title: 'นับขวดพลาสติกรีไซเคิล',
-    storySetup: 'เขียนโปรแกรมนับว่าในถังขยะมีขวดพลาสติกรีไซเคิลกี่ชิ้น จากรายการขยะที่เก็บมาได้วันนี้',
-    datasetLabel: 'wasteList',
-    dataset: [
-      { type: 'recycle' },
-      { type: 'organic' },
-      { type: 'recycle' },
-      { type: 'general' },
-      { type: 'recycle' },
-      { type: 'hazardous' },
-    ],
-    expectedOutput: 3,
+    title: 'นับขยะรีไซเคิล',
+    storySetup: 'วันนี้เก็บขยะมาได้ 6 ชิ้น อยู่ในรายการ waste_list ช่วยเขียนโปรแกรมนับว่ามีขยะรีไซเคิล (recycle) กี่ชิ้น',
+    task: 'แสดงจำนวนขยะรีไซเคิลออกมาเป็นตัวเลข 1 ครั้ง',
+    target: 'recycle',
+    dataset: ['recycle', 'organic', 'recycle', 'general', 'recycle', 'hazardous'],
+    secondDataset: ['organic', 'recycle', 'recycle', 'recycle', 'general', 'recycle', 'recycle'],
     pool: [
-      { id: 'b1', kind: 'set', label: 'SET count = 0', varName: 'count', value: 0 },
-      { id: 'b2', kind: 'forEachStart', label: 'FOR EACH item IN wasteList', itemVar: 'item' },
-      { id: 'b3', kind: 'if', label: 'IF item.type == "recycle" THEN', condField: 'type', condValue: 'recycle' },
-      { id: 'b4', kind: 'increment', label: 'count = count + 1', varName: 'count', incrementBy: 1 },
-      { id: 'b5', kind: 'endIf', label: 'END IF' },
-      { id: 'b6', kind: 'forEachEnd', label: 'END FOR' },
-      { id: 'b7', kind: 'output', label: 'OUTPUT count', outputVar: 'count' },
+      { id: 'b1', kind: 'var', code: 'count = 0' },
+      { id: 'b2', kind: 'loop', code: 'for item in waste_list:' },
+      { id: 'b3', kind: 'if', code: 'if item == "recycle":' },
+      { id: 'b4', kind: 'add', code: 'count = count + 1' },
+      { id: 'b5', kind: 'print', code: 'print(count)' },
       // distractors
-      { id: 'b8', kind: 'set', label: 'SET count = 1', varName: 'count', value: 1 },
-      { id: 'b9', kind: 'increment', label: 'count = count + 0', varName: 'count', incrementBy: 0 },
+      { id: 'b6', kind: 'var', code: 'count = 1' },
+      { id: 'b7', kind: 'add', code: 'count = count + 0' },
     ],
   },
   {
     id: 'cb2',
     title: 'นับขยะอันตราย',
-    storySetup: 'เขียนโปรแกรมนับจำนวนขยะอันตรายในรายการ เพื่อแจ้งเตือนให้แยกทิ้งพิเศษ',
-    datasetLabel: 'wasteList',
-    dataset: [
-      { type: 'hazardous' },
-      { type: 'organic' },
-      { type: 'recycle' },
-      { type: 'hazardous' },
-      { type: 'general' },
-      { type: 'hazardous' },
-      { type: 'hazardous' },
-    ],
-    expectedOutput: 4,
+    storySetup: 'ขยะอันตราย (hazardous) ต้องแยกทิ้งเป็นพิเศษ ช่วยเขียนโปรแกรมนับว่าใน waste_list มีขยะอันตรายกี่ชิ้น จะได้แจ้งเตือนถูก',
+    task: 'แสดงจำนวนขยะอันตรายออกมาเป็นตัวเลข 1 ครั้ง',
+    target: 'hazardous',
+    dataset: ['hazardous', 'organic', 'recycle', 'hazardous', 'general', 'hazardous', 'hazardous'],
+    secondDataset: ['recycle', 'hazardous', 'organic', 'hazardous', 'recycle', 'recycle'],
     pool: [
-      { id: 'c1', kind: 'set', label: 'SET dangerCount = 0', varName: 'dangerCount', value: 0 },
-      { id: 'c2', kind: 'forEachStart', label: 'FOR EACH item IN wasteList', itemVar: 'item' },
-      { id: 'c3', kind: 'if', label: 'IF item.type == "hazardous" THEN', condField: 'type', condValue: 'hazardous' },
-      { id: 'c4', kind: 'increment', label: 'dangerCount = dangerCount + 1', varName: 'dangerCount', incrementBy: 1 },
-      { id: 'c5', kind: 'endIf', label: 'END IF' },
-      { id: 'c6', kind: 'forEachEnd', label: 'END FOR' },
-      { id: 'c7', kind: 'output', label: 'OUTPUT dangerCount', outputVar: 'dangerCount' },
+      { id: 'c1', kind: 'var', code: 'danger = 0' },
+      { id: 'c2', kind: 'loop', code: 'for item in waste_list:' },
+      { id: 'c3', kind: 'if', code: 'if item == "hazardous":' },
+      { id: 'c4', kind: 'add', code: 'danger = danger + 1' },
+      { id: 'c5', kind: 'print', code: 'print(danger)' },
       // distractors
-      { id: 'c8', kind: 'if', label: 'IF item.type == "recycle" THEN', condField: 'type', condValue: 'recycle' },
-      { id: 'c9', kind: 'set', label: 'SET dangerCount = 1', varName: 'dangerCount', value: 1 },
+      { id: 'c6', kind: 'if', code: 'if item == "recycle":' },
+      { id: 'c7', kind: 'var', code: 'danger = 1' },
     ],
   },
 ]
 
-export interface RunResult {
-  output: number | null
-  trace: string[]
-  error?: string
+export function toSource(blocks: PlacedBlock[]): string {
+  return blocks.map((b) => '    '.repeat(b.indent) + b.code).join('\n')
 }
 
-export function runProgram(blocks: BlockDef[], dataset: DatasetItem[]): RunResult {
-  const vars: Record<string, number> = {}
-  const trace: string[] = []
-  const matchEnd: Record<number, number> = {}
-  const stack: number[] = []
+/** Like a code editor: one level deeper after a line ending in ":", otherwise the same as the line above */
+export function nextIndent(above: PlacedBlock | undefined): number {
+  return above ? above.indent + (above.code.endsWith(':') ? 1 : 0) : 0
+}
 
-  for (let i = 0; i < blocks.length; i++) {
-    const k = blocks[i].kind
-    if (k === 'forEachStart' || k === 'if') stack.push(i)
-    if (k === 'forEachEnd') {
-      const start = stack.pop()
-      if (start === undefined || blocks[start].kind !== 'forEachStart') {
-        return { output: null, trace, error: 'พบ END FOR ที่ไม่มี FOR EACH คู่กัน' }
-      }
-      matchEnd[start] = i
-      matchEnd[i] = start
-    }
-    if (k === 'endIf') {
-      const start = stack.pop()
-      if (start === undefined || blocks[start].kind !== 'if') {
-        return { output: null, trace, error: 'พบ END IF ที่ไม่มี IF คู่กัน' }
-      }
-      matchEnd[start] = i
-      matchEnd[i] = start
-    }
-  }
-  if (stack.length > 0) {
-    return { output: null, trace, error: 'มีบล็อกที่เปิดไว้แต่ไม่ได้ปิด (ขาด END FOR หรือ END IF)' }
-  }
+export interface CheckResult extends PyResult {
+  passed: boolean
+  /** what to tell the student when the program ran but is not right yet */
+  hint?: string
+}
 
-  let finalOutput: number | null = null
-  let outputCount = 0
-  // A mistake found while running (shown to the student as ⚠ Error)
-  let runError: string | null = null
+const countOf = (data: string[], target: string) => data.filter((d) => d === target).length
+// print(count) and print("มี", count, "ชิ้น") are both fine
+const shows = (line: string, n: number) => {
+  const nums = line.match(/-?\d+/g)
+  return nums?.length === 1 && Number(nums[0]) === n
+}
 
-  const execRange = (lo: number, hi: number, item: DatasetItem | null) => {
-    let i = lo
-    while (i <= hi && !runError) {
-      const b = blocks[i]
-      switch (b.kind) {
-        case 'set':
-          vars[b.varName!] = b.value!
-          trace.push(`SET ${b.varName} = ${b.value}`)
-          i++
-          break
-        case 'increment':
-          // In a real language this is an error too: the variable has no starting value yet
-          if (!(b.varName! in vars)) {
-            runError = `ตัวแปร ${b.varName} ยังไม่มีค่าเริ่มต้น — ต้องใช้บล็อก SET ${b.varName} = ... ก่อนนำไปบวกเพิ่ม`
-            return
-          }
-          vars[b.varName!] = vars[b.varName!] + b.incrementBy!
-          trace.push(`${b.varName} = ${b.varName} + ${b.incrementBy}  →  ${vars[b.varName!]}`)
-          i++
-          break
-        case 'output':
-          finalOutput = vars[b.outputVar!] ?? null
-          outputCount++
-          trace.push(`OUTPUT ${b.outputVar}  →  ${finalOutput}`)
-          i++
-          break
-        case 'forEachStart': {
-          const end = matchEnd[i]
-          trace.push(`FOR EACH item IN wasteList: เริ่มวนซ้ำ ${dataset.length} รอบ`)
-          for (const d of dataset) {
-            execRange(i + 1, end - 1, d)
-          }
-          i = end + 1
-          break
-        }
-        case 'if': {
-          const end = matchEnd[i]
-          let elseIdx = -1
-          let depth = 0
-          for (let j = i + 1; j < end; j++) {
-            if (blocks[j].kind === 'if') depth++
-            if (blocks[j].kind === 'endIf') depth--
-            if (blocks[j].kind === 'else' && depth === 0) {
-              elseIdx = j
-              break
-            }
-          }
-          const condTrue = !!item && item[b.condField!] === b.condValue
-          if (condTrue) {
-            execRange(i + 1, elseIdx === -1 ? end - 1 : elseIdx - 1, item)
-          } else if (elseIdx !== -1) {
-            execRange(elseIdx + 1, end - 1, item)
-          }
-          i = end + 1
-          break
-        }
-        default:
-          i++
-      }
-    }
-  }
-
-  execRange(0, blocks.length - 1, null)
-  if (runError) return { output: null, trace, error: runError }
-  // OUTPUT inside FOR EACH prints on every round — only the last value used to be
-  // checked, so a misplaced OUTPUT could still "pass".
-  if (outputCount > 1) {
-    return {
-      output: null,
-      trace,
-      error: `OUTPUT ทำงานไป ${outputCount} ครั้ง (แสดงผลทุกรอบของการวนซ้ำ) — ลองวาง OUTPUT ไว้หลัง END FOR เพื่อแสดงผลครั้งเดียวตอนนับเสร็จ`,
-    }
-  }
-  return { output: finalOutput, trace }
+export function checkProgram(source: string, c: CodeChallenge): CheckResult {
+  const run = runPython(source, { waste_list: c.dataset })
+  if (run.error) return { ...run, passed: false }
+  const fail = (hint: string) => ({ ...run, passed: false, hint })
+  if (run.prints.length === 0) return fail('โปรแกรมรันจบแล้ว แต่ไม่ได้แสดงอะไรเลย ลองใช้ print( ) แสดงค่าที่นับได้ และเช็กว่า print ไม่ได้อยู่ในเงื่อนไขที่ไม่เคยเป็นจริง')
+  if (run.prints.length > 1)
+    return fail(`print ทำงานไป ${run.prints.length} ครั้ง เพราะอยู่ในลูป for ลองเลื่อน print ให้ชิดซ้าย จะได้แสดงครั้งเดียวตอนนับเสร็จ`)
+  if (!shows(run.prints[0], countOf(c.dataset, c.target)))
+    return fail(`แสดงผล ${run.prints[0] || 'ว่างเปล่า'} แต่ยังไม่ใช่จำนวน ${c.target} ใน waste_list ลองดูตารางทีละรอบว่าค่าเริ่มผิดตรงไหน`)
+  const again = runPython(source, { waste_list: c.secondDataset })
+  if (again.error || again.prints.length !== 1 || !shows(again.prints[0], countOf(c.secondDataset, c.target)))
+    return fail('ตัวเลขถูกสำหรับวันนี้ แต่พอลองกับขยะของวันพรุ่งนี้แล้วนับผิด โปรแกรมต้องนับจาก waste_list จริง ๆ ไม่ใช่ใส่คำตอบไว้เลย')
+  return { ...run, passed: true }
 }
