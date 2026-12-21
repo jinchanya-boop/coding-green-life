@@ -62,7 +62,7 @@ function Proto({ theme, onDone }: { theme: ThemeId; onDone: () => void }) {
             </button>
           </div>
         ) : (
-          <LabGameCanvas key={round} cfg={cfg} skin={LAB_SKIN} label={`เกม${t.name}ที่ยังสร้างไม่เสร็จ`} onOver={() => setPhase('ask')} />
+          <LabGameCanvas canFull key={round} cfg={cfg} skin={LAB_SKIN} label={`เกม${t.name}ที่ยังสร้างไม่เสร็จ`} onOver={() => setPhase('ask')} />
         )}
         {phase !== 'ask' ? (
           <div className="rounded-2xl p-4 space-y-3 text-sm" style={card}>
@@ -382,7 +382,7 @@ export function TuneStep({ theme, onDone, own }: TuneProps) {
 
       {trying ? (
         <div className="max-w-md mx-auto space-y-2">
-          <LabGameCanvas cfg={cfg} skin={skin} label="ลองเล่นเกมด้วยตัวเอง" onOver={() => setTrying(false)} />
+          <LabGameCanvas canFull cfg={cfg} skin={skin} label="ลองเล่นเกมด้วยตัวเอง" onOver={() => setTrying(false)} />
           <button className={`btn-ghost ${CTA} text-sm`} onClick={() => setTrying(false)}>
             หยุดเล่น
           </button>
@@ -658,6 +658,7 @@ export function MyGamePlay({ game, onBest, onExit, exitLabel, first = false, how
       </div>
       {playing ? (
         <LabGameCanvas
+          canFull
           key={round}
           cfg={game.cfg}
           skin={game}

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { burst, emoji, roundRect, stepFloatTexts, stepParticles, useGameCanvas, type FloatText, type Particle } from './useGameCanvas'
 import { sfx } from '../../lib/sfx'
+import { FullBox, FullButton, useFullScreen } from '../FullBox'
 
 // Gold-miner-style claw: the hook swings like a pendulum under the boat; tap
 // to fire. Trash = points (heavier = more points but slower to reel in).
@@ -114,6 +115,7 @@ export function OceanRescueGame({ onEnd }: { onEnd: (score: number) => void }) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const fs = useFullScreen({ autoOnPhone: true })
   const { canvasRef } = useGameCanvas(
     W,
     H,
@@ -368,16 +370,19 @@ export function OceanRescueGame({ onEnd }: { onEnd: (score: number) => void }) {
 
   return (
     <div className="space-y-2">
-      <canvas
-        ref={canvasRef}
-        onPointerDown={(e) => {
-          e.preventDefault()
-          fire()
-        }}
-        className="rounded-2xl touch-none select-none cursor-pointer"
-        style={{ aspectRatio: `${W} / ${H}`, width: `min(100%, ${((72 * W) / H).toFixed(1)}vh)`, margin: '0 auto', display: 'block' }}
-        aria-label="เกมกู้ทะเล: แตะหน้าจอหรือกด Space เพื่อปล่อยตะขอ"
-      />
+      <FullBox fs={fs} ratio={W / H} background="#0c2f4a" inlineStyle={{ width: `min(100%, ${((72 * W) / H).toFixed(1)}vh)`, margin: '0 auto' }}>
+        <canvas
+          ref={canvasRef}
+          onPointerDown={(e) => {
+            e.preventDefault()
+            fire()
+          }}
+          className="block w-full rounded-2xl touch-none select-none cursor-pointer"
+          style={{ aspectRatio: `${W} / ${H}` }}
+          aria-label="เกมกู้ทะเล: แตะหน้าจอหรือกด Space เพื่อปล่อยตะขอ"
+        />
+      </FullBox>
+      <FullButton fs={fs} />
       <p className="text-center text-xs text-[var(--color-ink-dim)]">แตะจอ / กด Space เพื่อปล่อยตะขอ · เก็บขยะ ♻️ อย่าเกี่ยวสัตว์ทะเล 🐢 · ขยะหนักได้แต้มมากแต่ดึงช้า</p>
     </div>
   )

@@ -101,7 +101,8 @@ export default function GreenArcade() {
 
       <main className={`${playing === 'runner' ? 'max-w-5xl' : 'max-w-3xl'} mx-auto px-5 mt-5 relative z-10`}>
         {playing && current && (
-          <div className="pop-in">
+          // no pop-in here: an animated parent would keep the runner from filling a phone's screen
+          <div>
             <p className="font-display font-semibold text-center mb-3">
               {current.icon} {current.title}
             </p>

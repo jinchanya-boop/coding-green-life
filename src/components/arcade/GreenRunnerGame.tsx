@@ -3,7 +3,9 @@ import type Phaser from 'phaser'
 import type { RunnerScene, RunnerStats } from '../../games/runner/RunnerScene'
 import { CATEGORY_INFO, RUNNER_QUIZ, RUNNER_TIPS, type RunnerCategory, type RunnerQuiz } from '../../games/runner/runnerContent'
 import coachImg from '../../assets/characters/coach.png'
+import { fitStage, isPhone } from '../../lib/phaserStage'
 import { sfx } from '../../lib/sfx'
+import { GameStage } from '../GameStage'
 
 type Phase = 'loading' | 'playing' | 'quiz' | 'over'
 
@@ -21,6 +23,8 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
   const [quiz, setQuiz] = useState<RunnerQuiz | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
   const [stats, setStats] = useState<RunnerStats | null>(null)
+  // a phone lying down is low, so the question card is wide there
+  const [phone] = useState(isPhone)
   const tip = useMemo(() => RUNNER_TIPS[Math.floor(Math.random() * RUNNER_TIPS.length)], [])
 
   useEffect(() => {
@@ -32,6 +36,7 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
       if (cancelled || !hostRef.current) return
       const scene = new Scene()
       sceneRef.current = scene
+      if (import.meta.env.DEV) (window as unknown as { __runner?: RunnerScene }).__runner = scene // for automated play-tests
       gameRef.current = new PhaserLib.Game({
         type: PhaserLib.AUTO,
         parent: hostRef.current,
@@ -39,10 +44,11 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
         height: H,
         backgroundColor: '#BFE8F5',
         physics: { default: 'arcade', arcade: { debug: false } },
-        scale: { mode: PhaserLib.Scale.FIT, autoCenter: PhaserLib.Scale.CENTER_HORIZONTALLY },
+        scale: { mode: PhaserLib.Scale.FIT, autoCenter: PhaserLib.Scale.CENTER_BOTH },
         audio: { noAudio: true },
         scene: [],
       })
+      fitStage(gameRef.current)
       gameRef.current.scene.add('runner', scene, true, {
         onScore: (s: number) => setScore(s),
         onFall: (s: number) => {
@@ -95,22 +101,23 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
     } else finish()
   }
 
+  if (phase === 'over') return <RunSummary score={score} stats={stats} tip={tip} onDone={() => onEnd(score)} />
+
   return (
-    <div className="relative">
-      <div ref={hostRef} className="w-full rounded-2xl overflow-hidden shadow-2xl" style={{ aspectRatio: '16 / 9', background: '#BFE8F5', display: phase === 'over' ? 'none' : 'block' }} />
+    <GameStage hostRef={hostRef} gameRef={gameRef} background="#0b2a24" onQuit={finish} quitText="จบการวิ่งรอบนี้เลยไหม? คะแนนที่ทำได้จะถูกบันทึก">
       {phase === 'loading' && <p className="absolute inset-0 flex items-center justify-center text-sm text-[#0b2a24]">กำลังโหลดเกม...</p>}
 
       {phase === 'quiz' && quiz && (
         <div className="absolute inset-0 flex items-center justify-center p-3" style={{ background: 'rgba(11,42,36,0.6)' }}>
-          <div className="glass-strong rounded-3xl p-5 max-w-lg w-full pop-in">
+          <div className={`glass-strong rounded-3xl w-full pop-in ${phone ? 'p-3 max-w-2xl' : 'p-5 max-w-lg'}`}>
             <div className="flex gap-3 items-start">
-              <img src={coachImg} alt="โค้ชโค้ด" className="w-16 h-auto shrink-0 float-y" />
+              <img src={coachImg} alt="โค้ชโค้ด" className={`${phone ? 'w-10' : 'w-16'} h-auto shrink-0 float-y`} />
               <div>
                 <p className="text-xs text-[var(--color-gold)] font-medium">โค้ชโค้ด: ตอบถูกเพื่อวิ่งต่อ! (ได้ 1 ครั้งต่อรอบ)</p>
                 <p className="font-display font-semibold mt-1">{quiz.q}</p>
               </div>
             </div>
-            <div className="space-y-2 mt-4">
+            <div className={phone ? 'grid grid-cols-2 gap-2 mt-2' : 'space-y-2 mt-4'}>
               {quiz.options.map((o, i) => {
                 const show = picked !== null
                 const isAns = i === quiz.answer
@@ -131,7 +138,7 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
               })}
             </div>
             {picked !== null && (
-              <div className="mt-3 space-y-3 pop-in">
+              <div className={`pop-in ${phone ? 'mt-2 space-y-2' : 'mt-3 space-y-3'}`}>
                 <p className="text-sm rounded-xl px-3 py-2" style={{ background: 'rgba(34,197,94,0.1)', color: '#A7F3D0' }}>
                   {picked === quiz.answer ? '✅ ถูกต้อง! ' : '❌ ยังไม่ถูก — '}
                   {quiz.explain}
@@ -144,9 +151,7 @@ export function GreenRunnerGame({ onEnd }: { onEnd: (score: number) => void }) {
           </div>
         </div>
       )}
-
-      {phase === 'over' && <RunSummary score={score} stats={stats} tip={tip} onDone={() => onEnd(score)} />}
-    </div>
+    </GameStage>
   )
 }
 

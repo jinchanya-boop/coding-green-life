@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { drawGame, type Skin } from '../games/lab/labDraw'
 import { GH, GW, GameSim, TICK, drive, roomAt, startTest, type GameConfig, type GameEvent, type Pilot, type TestRun, type Tester } from '../games/lab/labEngine'
 import { sfx } from '../lib/sfx'
+import { FullBox, FullButton, useFullScreen } from './FullBox'
 
 export interface LiveVars {
   score: number
@@ -20,12 +21,15 @@ interface Props {
   onOver?: (sim: GameSim) => void
   /** start again by itself (demos) */
   loop?: boolean
+  /** offer to play on the whole screen */
+  canFull?: boolean
   label: string
 }
 const vars = (s: GameSim): LiveVars => ({ score: s.score, life: s.life, combo: s.combo, speed: s.speed, power: s.power > 0 })
 
 /** The student's game, playable. Remount with a new `key` to restart or change rules. */
-export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, label }: Props) {
+export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, canFull, label }: Props) {
+  const fs = useFullScreen()
   const ref = useRef<HTMLCanvasElement>(null)
   const cb = useRef({ onEvent, onOver })
   const [auto, setAuto] = useState(Boolean(demo))
@@ -148,13 +152,18 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, l
   }, [])
 
   return (
-    <div className="relative">
-      <canvas ref={ref} width={GW} height={GH} role="img" aria-label={label} className="block w-full rounded-2xl select-none" style={{ touchAction: 'none', cursor: 'pointer', border: '2px solid #5eead466' }} />
-      {auto && (
-        <p className="absolute left-1/2 -translate-x-1/2 bottom-2 rounded-full px-3 py-1 text-xs sm:text-sm font-semibold whitespace-nowrap pointer-events-none" style={{ background: 'rgba(2,6,23,0.8)' }}>
-          🤖 เล่นให้ดูอยู่ · แตะเพื่อเล่นเอง
-        </p>
-      )}
+    <div className="space-y-2">
+      <FullBox fs={fs} ratio={GW / GH} background="#0b1715">
+        <div className="relative">
+          <canvas ref={ref} width={GW} height={GH} role="img" aria-label={label} className="block w-full rounded-2xl select-none" style={{ touchAction: 'none', cursor: 'pointer', border: '2px solid #5eead466' }} />
+          {auto && (
+            <p className="absolute left-1/2 -translate-x-1/2 bottom-2 rounded-full px-3 py-1 text-xs sm:text-sm font-semibold whitespace-nowrap pointer-events-none" style={{ background: 'rgba(2,6,23,0.8)' }}>
+              🤖 เล่นให้ดูอยู่ · แตะเพื่อเล่นเอง
+            </p>
+          )}
+        </div>
+      </FullBox>
+      {canFull && <FullButton fs={fs} />}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sfx } from '../../lib/sfx'
+import { FullBox, FullButton, useFullScreen } from '../FullBox'
 
 // A calm, untimed merge puzzle: swipe to slide every tile; two equal plants
 // grow into the next stage. Litter (🗑️) sometimes drops in and blocks space —
@@ -185,96 +186,102 @@ export function MergeForestGame({ onEnd }: { onEnd: (score: number) => void }) {
     }
   }, [over, score, onEnd])
 
+  const fs = useFullScreen({ autoOnPhone: true })
   const finishNow = () => {
     overRef.current = true
     setOver(true)
   }
 
   return (
-    <div className="space-y-3 max-w-sm mx-auto">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[11px] text-[var(--color-ink-dim)]">คะแนน</p>
-          <p className="font-display text-2xl font-bold text-[var(--color-gold)] leading-none">{score}</p>
-        </div>
-        <div className="text-center">
-          <p className="text-[11px] text-[var(--color-ink-dim)]">ปลูกได้สูงสุด</p>
-          <p className="text-sm font-medium">
-            {STAGES[best].ch} {STAGES[best].name}
-          </p>
-        </div>
-        <button onClick={finishNow} disabled={over} className="btn-ghost rounded-lg px-3 py-1.5 text-xs">
-          จบเกม
-        </button>
-      </div>
+    <div className="space-y-3">
+      <FullBox fs={fs} background="#0b1f19" inlineStyle={{ maxWidth: '24rem', margin: '0 auto' }}>
+        <div className={fs.full ? 'forest-full' : 'space-y-3'}>
+          <div className={`flex items-center justify-between gap-2 ${fs.full ? 'forest-head' : ''}`}>
+            <div>
+              <p className="text-[11px] text-[var(--color-ink-dim)]">คะแนน</p>
+              <p className="font-display text-2xl font-bold text-[var(--color-gold)] leading-none">{score}</p>
+            </div>
+            <div className="text-center">
+              <p className="text-[11px] text-[var(--color-ink-dim)]">ปลูกได้สูงสุด</p>
+              <p className="text-sm font-medium">
+                {STAGES[best].ch} {STAGES[best].name}
+              </p>
+            </div>
+            <button onClick={finishNow} disabled={over} className="btn-ghost rounded-lg px-3 py-1.5 text-xs">
+              จบเกม
+            </button>
+          </div>
 
-      <div
-        className="relative rounded-2xl p-2 touch-none select-none"
-        style={{ background: 'rgba(8,21,18,0.6)', aspectRatio: '1 / 1', border: '1px solid var(--color-surface-3)' }}
-        onPointerDown={(e) => (touch.current = { x: e.clientX, y: e.clientY })}
-        onPointerUp={(e) => {
-          const s = touch.current
-          touch.current = null
-          if (!s) return
-          const dx = e.clientX - s.x
-          const dy = e.clientY - s.y
-          if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return
-          doMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up')
-        }}
-        role="application"
-        aria-label="เกมปลูกป่า: ปัดหรือกดลูกศรเพื่อเลื่อน"
-      >
-        <div className="relative w-full h-full">
-          {Array.from({ length: N * N }).map((_, i) => (
-            <div
-              key={i}
-              className="absolute rounded-xl"
-              style={{ width: `calc(25% - 8px)`, height: `calc(25% - 8px)`, left: `calc(${(i % N) * 25}% + 4px)`, top: `calc(${Math.floor(i / N) * 25}% + 4px)`, background: 'rgba(94,234,212,0.06)' }}
-            />
-          ))}
-          {tiles.map((t) => {
-            const st = t.level === LITTER ? { ch: '🗑️', name: 'ขยะ', bg: '#57534E' } : STAGES[t.level]
-            return (
-              <div
-                key={t.id}
-                className={`absolute rounded-xl flex flex-col items-center justify-center ${t.pop ? 'tile-pop' : ''} ${t.isNew ? 'tile-new' : ''}`}
-                style={{
-                  width: `calc(25% - 8px)`,
-                  height: `calc(25% - 8px)`,
-                  left: `calc(${t.c * 25}% + 4px)`,
-                  top: `calc(${t.r * 25}% + 4px)`,
-                  background: `linear-gradient(160deg, ${st.bg}, ${st.bg}cc)`,
-                  boxShadow: t.level >= 5 ? `0 0 18px ${st.bg}` : '0 4px 10px rgba(0,0,0,0.3)',
-                  transition: 'left 110ms ease, top 110ms ease',
-                }}
-              >
-                <span className="text-3xl sm:text-4xl leading-none">{st.ch}</span>
-                <span className="text-[9px] sm:text-[10px] mt-1 text-white/80">{st.name}</span>
+          <div
+            className="forest-board relative rounded-2xl p-2 touch-none select-none"
+            style={{ background: 'rgba(8,21,18,0.6)', aspectRatio: '1 / 1', border: '1px solid var(--color-surface-3)' }}
+            onPointerDown={(e) => (touch.current = { x: e.clientX, y: e.clientY })}
+            onPointerUp={(e) => {
+              const s = touch.current
+              touch.current = null
+              if (!s) return
+              const dx = e.clientX - s.x
+              const dy = e.clientY - s.y
+              if (Math.max(Math.abs(dx), Math.abs(dy)) < 24) return
+              doMove(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up')
+            }}
+            role="application"
+            aria-label="เกมปลูกป่า: ปัดหรือกดลูกศรเพื่อเลื่อน"
+          >
+            <div className="relative w-full h-full">
+              {Array.from({ length: N * N }).map((_, i) => (
+                <div
+                  key={i}
+                  className="absolute rounded-xl"
+                  style={{ width: `calc(25% - 8px)`, height: `calc(25% - 8px)`, left: `calc(${(i % N) * 25}% + 4px)`, top: `calc(${Math.floor(i / N) * 25}% + 4px)`, background: 'rgba(94,234,212,0.06)' }}
+                />
+              ))}
+              {tiles.map((t) => {
+                const st = t.level === LITTER ? { ch: '🗑️', name: 'ขยะ', bg: '#57534E' } : STAGES[t.level]
+                return (
+                  <div
+                    key={t.id}
+                    className={`absolute rounded-xl flex flex-col items-center justify-center ${t.pop ? 'tile-pop' : ''} ${t.isNew ? 'tile-new' : ''}`}
+                    style={{
+                      width: `calc(25% - 8px)`,
+                      height: `calc(25% - 8px)`,
+                      left: `calc(${t.c * 25}% + 4px)`,
+                      top: `calc(${t.r * 25}% + 4px)`,
+                      background: `linear-gradient(160deg, ${st.bg}, ${st.bg}cc)`,
+                      boxShadow: t.level >= 5 ? `0 0 18px ${st.bg}` : '0 4px 10px rgba(0,0,0,0.3)',
+                      transition: 'left 110ms ease, top 110ms ease',
+                    }}
+                  >
+                    <span className="leading-none" style={{ fontSize: '9.5cqw' }}>{st.ch}</span>
+                    <span className="mt-1 text-white/80" style={{ fontSize: 'max(9px, 2.7cqw)' }}>{st.name}</span>
+                  </div>
+                )
+              })}
+              {over && (
+                <div className="absolute inset-0 rounded-xl flex items-center justify-center" style={{ background: 'rgba(8,21,18,0.7)' }}>
+                  <p className="font-display text-2xl font-bold">ป่าเต็มแล้ว! 🌳</p>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {fact && (
+            <div className="forest-fact glass rounded-2xl p-3 flex gap-3 items-start pop-in">
+              <span className="text-3xl">{STAGES[fact.stage].ch}</span>
+              <div className="flex-1">
+                <p className="text-xs font-medium text-[var(--color-mint)]">ปลดล็อก “{STAGES[fact.stage].name}” · รู้หรือไม่?</p>
+                <p className="text-sm">{fact.text}</p>
               </div>
-            )
-          })}
-          {over && (
-            <div className="absolute inset-0 rounded-xl flex items-center justify-center" style={{ background: 'rgba(8,21,18,0.7)' }}>
-              <p className="font-display text-2xl font-bold">ป่าเต็มแล้ว! 🌳</p>
+              <button onClick={() => setFact(null)} className="text-xs text-[var(--color-ink-faint)]" aria-label="ปิด">
+                ✕
+              </button>
             </div>
           )}
-        </div>
-      </div>
 
-      {fact && (
-        <div className="glass rounded-2xl p-3 flex gap-3 items-start pop-in">
-          <span className="text-3xl">{STAGES[fact.stage].ch}</span>
-          <div className="flex-1">
-            <p className="text-xs font-medium text-[var(--color-mint)]">ปลดล็อก “{STAGES[fact.stage].name}” · รู้หรือไม่?</p>
-            <p className="text-sm">{fact.text}</p>
-          </div>
-          <button onClick={() => setFact(null)} className="text-xs text-[var(--color-ink-faint)]" aria-label="ปิด">
-            ✕
-          </button>
+          <p className="forest-tip text-center text-xs text-[var(--color-ink-dim)]">ปัดนิ้ว / กดลูกศร · ต้นไม้เหมือนกันชนกัน = โตขึ้น 1 ขั้น · 🗑️+🗑️ = รีไซเคิลหายไป (+30)</p>
         </div>
-      )}
-
-      <p className="text-center text-xs text-[var(--color-ink-dim)]">ปัดนิ้ว / กดลูกศร · ต้นไม้เหมือนกันชนกัน = โตขึ้น 1 ขั้น · 🗑️+🗑️ = รีไซเคิลหายไป (+30)</p>
+      </FullBox>
+      <FullButton fs={fs} />
     </div>
   )
 }

@@ -378,6 +378,7 @@ export function CodeStep({ a, set }: StepProps) {
       </div>
       <div className="space-y-2 max-w-md mx-auto w-full">
         <LabGameCanvas
+          canFull
           key={run.n}
           cfg={{ ...configOf(a), code: run.code, speed: 2, lives: 4, seconds: 60 }}
           skin={{ hero: a.hero, scene: a.scene }}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
+import { FullBox, FullButton, useFullScreen } from '../components/FullBox'
 import { useStudent } from '../context/StudentContext'
 import { CLAW_KEY, DOLLS, JACKPOT_AT, RARE_STREAK, SECRETS, SLIP, TOPICS, answer, dollsFound, fillMachine, openQuestions, readClaw, secretsFound, topicOf, withGold, type Ball, type ClawSave, type Doll, type Secret } from '../games/claw/clawContent'
 import { CH, CW, Claw, drawMachine } from '../games/claw/clawMachine'
@@ -252,6 +253,7 @@ export default function ClawReview() {
   const left = balls.filter((b) => !b.gone).length
   const ready = open.length > 0
   const playing = ready && left > 0
+  const fs = useFullScreen()
   const locked = busy || caught !== null
 
   // Green City is a long page; without this the machine opens scrolled out of view
@@ -428,24 +430,37 @@ export default function ClawReview() {
         )}
 
         {playing && (
-          <div className="rounded-3xl p-2.5 space-y-2.5" style={{ background: 'linear-gradient(180deg,#f59e0b,#b45309)' }}>
-            <div className="flex items-center justify-between gap-2 px-1.5 text-sm font-bold text-[#1f2937]">
-              <span>เหลือ {left} ลูก</span>
-              <span aria-label={`ถูกติดกัน ${streak % RARE_STREAK} จาก ${RARE_STREAK}`}>
-                หายาก {'⭐'.repeat(streak % RARE_STREAK)}
-                {'☆'.repeat(RARE_STREAK - (streak % RARE_STREAK))}
-              </span>
-            </div>
+          <FullBox
+            fs={fs}
+            ratio={CW / CH}
+            background="linear-gradient(180deg,#f59e0b,#b45309)"
+            className="claw-box rounded-3xl p-2.5 space-y-2.5"
+            top={
+                <div className="flex items-center justify-between gap-2 px-1.5 text-sm font-bold text-[#1f2937]">
+                  <span>เหลือ {left} ลูก</span>
+                  <span aria-label={`ถูกติดกัน ${streak % RARE_STREAK} จาก ${RARE_STREAK}`}>
+                    หายาก {'⭐'.repeat(streak % RARE_STREAK)}
+                    {'☆'.repeat(RARE_STREAK - (streak % RARE_STREAK))}
+                  </span>
+                </div>
+            }
+            bottom={
+              <>
+                <div className="grid grid-cols-[1fr_2fr_1fr] gap-2">
+                  {arrow(-1, '◀', 'เลื่อนซ้าย')}
+                  <button onClick={grab} disabled={locked} className="rounded-2xl min-h-14 font-display text-2xl font-bold text-white select-none active:translate-y-0.5 disabled:opacity-70" style={{ background: 'linear-gradient(180deg,#f43f5e,#be123c)', border: '3px solid #fecdd3' }}>
+                    คีบ!
+                  </button>
+                  {arrow(1, '▶', 'เลื่อนขวา')}
+                </div>
+                {fs.full && <p className="pt-1.5 text-center text-sm font-semibold min-h-7 text-white">{note ?? 'แตะในตู้หรือกด ◀ ▶ เพื่อเล็ง แล้วกด “คีบ!”'}</p>}
+              </>
+            }
+          >
             <canvas ref={canvasRef} width={CW} height={CH} role="img" aria-label={`ตู้คีบ มีลูกบอล ${left} ลูก ไฟแจ็คพอต ${save.jack} จาก ${JACKPOT_AT} ดวง`} className="block w-full rounded-2xl cursor-pointer select-none" style={{ touchAction: 'pan-y' }} />
-            <div className="grid grid-cols-[1fr_2fr_1fr] gap-2">
-              {arrow(-1, '◀', 'เลื่อนซ้าย')}
-              <button onClick={grab} disabled={locked} className="rounded-2xl min-h-14 font-display text-2xl font-bold text-white select-none active:translate-y-0.5 disabled:opacity-70" style={{ background: 'linear-gradient(180deg,#f43f5e,#be123c)', border: '3px solid #fecdd3' }}>
-                คีบ!
-              </button>
-              {arrow(1, '▶', 'เลื่อนขวา')}
-            </div>
-          </div>
+          </FullBox>
         )}
+        {playing && <FullButton fs={fs} />}
         {playing && (
           <div className="text-center space-y-1.5">
             <p role="status" className="text-sm font-semibold text-[var(--color-gold)] min-h-5">

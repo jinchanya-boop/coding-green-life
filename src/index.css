@@ -130,7 +130,8 @@ body {
   0% { opacity: 0; transform: translateY(8px) scale(.98); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
-.pop-in { animation: pop-in .35s cubic-bezier(.2,.8,.2,1) both; }
+/* backwards, not both: a transform left behind would keep full-screen games (position: fixed) inside this box */
+.pop-in { animation: pop-in .35s cubic-bezier(.2,.8,.2,1) backwards; }
 
 @keyframes float-y { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
 .float-y { animation: float-y 3.2s ease-in-out infinite; }
@@ -146,6 +147,30 @@ body {
 
 @keyframes grow-in { from { transform: scale(0); } to { transform: scale(1); } }
 .grow-in { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-in .6s cubic-bezier(.2,.9,.3,1.3) both; }
+
+/* claw machine in the page (FullBox sets its own colour on a full screen) */
+.claw-box { background: linear-gradient(180deg, #f59e0b, #b45309); }
+
+/* a phone lying down is low: what stands above and below the game moves to its side */
+@media (orientation: landscape) and (max-height: 500px) {
+  .full-sides { display: grid; grid-template: 'game top' auto 'game bottom' 1fr / 1fr 210px; }
+  .full-top { grid-area: top; }
+  .full-game { grid-area: game; }
+  .full-bottom { grid-area: bottom; align-self: center; }
+}
+
+/* merge game: its texts scale with the board; on a full screen the texts stand beside or above it */
+.forest-board { container-type: inline-size; }
+.forest-full { height: 100%; display: grid; gap: 10px; justify-content: center; align-content: center; justify-items: center; grid-template: 'head' auto 'board' auto 'tip' auto 'fact' minmax(84px, auto) / min(100cqw - 12px, 100cqh - 230px); }
+.forest-full > * { width: 100%; }
+.forest-head { grid-area: head; padding-right: 44px; }
+.forest-full .forest-board { grid-area: board; }
+.forest-full .forest-fact { grid-area: fact; align-self: start; }
+.forest-full .forest-tip { grid-area: tip; }
+@media (orientation: landscape) {
+  .forest-full { column-gap: 20px; grid-template: 'head board' auto 'tip board' auto 'fact board' 1fr / minmax(200px, 300px) min(100cqh - 8px, 100cqw - 270px); }
+  .forest-head { padding-right: 0; }
+}
 
 /* class tree picture: distances in cqw, so a small card moves the same way as the big one */
 .scene { container-type: inline-size; }

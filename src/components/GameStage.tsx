@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import type Phaser from 'phaser'
 import { isPhone, refreshStage } from '../lib/phaserStage'
 
@@ -11,6 +11,10 @@ interface Props {
   playing?: boolean
   /** phones only: leave the round (there is nothing else to press on a full screen) */
   onQuit: () => void
+  /** the question asked before leaving */
+  quitText?: string
+  /** drawn over the game, also in full screen (a quiz, a loading text) */
+  children?: ReactNode
 }
 
 /**
@@ -19,7 +23,7 @@ interface Props {
  * Phone: fills the screen at once. Held upright, the game is turned sideways,
  * so it is just as big when the phone's screen rotation is locked.
  */
-export function GameStage({ hostRef, gameRef, background, playing = true, onQuit }: Props) {
+export function GameStage({ hostRef, gameRef, background, playing = true, onQuit, quitText = 'ออกจากรอบนี้? คะแนนรอบนี้จะไม่ถูกบันทึก', children }: Props) {
   const outer = useRef<HTMLDivElement>(null)
   const [phone] = useState(isPhone)
   const [isFs, setIsFs] = useState(false)
@@ -81,11 +85,12 @@ export function GameStage({ hostRef, gameRef, background, playing = true, onQuit
       <div ref={outer} data-turned={turned ? '' : undefined} className={big ? 'fixed inset-0 z-50 overflow-hidden' : 'relative'} style={look.outer}>
         <div style={look.frame}>
           <div ref={hostRef} className={big ? '[&>canvas]:!m-0' : isFs ? 'w-full' : 'rounded-2xl overflow-hidden border border-[var(--color-surface-3)] w-full'} style={look.host} />
+          {children}
           {(big || isFs) && (
             <button
               onClick={() => {
                 if (!big) toggle()
-                else if (window.confirm('ออกจากรอบนี้? คะแนนรอบนี้จะไม่ถูกบันทึก')) onQuit()
+                else if (window.confirm(quitText)) onQuit()
               }}
               className="absolute right-1 top-1 rounded-lg w-9 h-9 font-bold"
               style={{ background: 'rgba(0,0,0,0.45)', color: '#fff', border: '1px solid rgba(255,255,255,0.4)' }}
@@ -98,7 +103,14 @@ export function GameStage({ hostRef, gameRef, background, playing = true, onQuit
       </div>
       {!phone && playing && document.fullscreenEnabled && (
         <div className="flex justify-center">
-          <button onClick={toggle} className="btn-gold rounded-xl px-5 py-2.5 font-display font-semibold">
+          <button
+            onClick={(e) => {
+              // otherwise the space bar (jump) would press this button again
+              e.currentTarget.blur()
+              toggle()
+            }}
+            className="btn-gold rounded-xl px-5 py-2.5 font-display font-semibold"
+          >
             ⛶ เล่นแบบเต็มจอ
           </button>
         </div>
