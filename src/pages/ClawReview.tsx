@@ -62,6 +62,29 @@ function SecretFound({ doll }: { doll: Secret }) {
   )
 }
 
+/** A small bar chart for questions that read data: every bar carries its value, so no axis is needed. */
+function QuestionChart({ chart, color }: { chart: NonNullable<Ball['q']['chart']>; color: string }) {
+  const top = Math.max(...chart.bars.map((b) => b.value))
+  return (
+    <figure className="rounded-xl px-3 pt-3 pb-2" style={{ background: 'var(--color-surface-2)' }} role="img" aria-label={`กราฟแท่ง: ${chart.bars.map((b) => `${b.label} ${b.value} ${chart.unit}`).join(', ')}`}>
+      <div className="flex items-end justify-around gap-3 h-36 border-b border-white/25">
+        {chart.bars.map((b) => (
+          <div key={b.label} className="flex-1 max-w-16 flex flex-col items-center justify-end h-full">
+            <span className="text-xs font-semibold mb-1">{b.value}</span>
+            <div className="w-full rounded-t" style={{ height: `${(b.value / top) * 78}%`, background: color }} />
+          </div>
+        ))}
+      </div>
+      <div className="flex justify-around gap-3 pt-1.5">
+        {chart.bars.map((b) => (
+          <span key={b.label} className="flex-1 max-w-16 text-center text-[11px] leading-tight text-[var(--color-ink-dim)]">{b.label}</span>
+        ))}
+      </div>
+      <figcaption className="text-[11px] text-center text-[var(--color-ink-dim)] mt-1">หน่วย: {chart.unit}</figcaption>
+    </figure>
+  )
+}
+
 /** The question inside a ball, then the result. */
 function BallDialog({ ball, streak, onAnswer, onClose }: { ball: Ball; streak: number; onAnswer: (ok: boolean) => (Doll | Secret)[]; onClose: (ok: boolean) => void }) {
   const t = topicOf(ball.q.topic)
@@ -108,6 +131,7 @@ function BallDialog({ ball, streak, onAnswer, onClose }: { ball: Ball; streak: n
                 {streak % RARE_STREAK === RARE_STREAK - 1 && <span className="ml-auto text-[#fde047]">✨ ข้อนี้ลุ้นตัวหายาก!</span>}
               </p>
               <p className="text-lg font-semibold leading-relaxed">{ball.q.q}</p>
+              {ball.q.chart && <QuestionChart chart={ball.q.chart} color={t.color} />}
               <div className="space-y-2">
                 {options.map((o, i) => (
                   <button key={o} onClick={() => choose(i)} className="w-full text-left rounded-xl px-4 py-2.5 min-h-12 flex items-center gap-3 transition-colors hover:bg-white/10" style={{ background: 'var(--color-surface-2)', border: `2px solid ${t.color}66` }}>
