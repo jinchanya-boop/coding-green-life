@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { TeacherNews } from '../components/TeacherNews'
 import { supabaseEnabled, fetchStudents, fetchAttempts, fetchReflections, fetchAllSatisfactionSurveys, fetchAllRubrics, deleteStudent, updateStudentClass } from '../lib/supabase'
 import { MISSIONS } from '../data/missions'
 import { RubricEditor } from '../components/RubricEditor'
@@ -274,6 +275,7 @@ const exportReflectionsCsv = () => {
 
         {!loading && !error && (
           <>
+            <TeacherNews classes={[...new Set(students.map((s) => s.class_name).filter(Boolean))]} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: 'นักเรียนทั้งหมด', value: students.length },

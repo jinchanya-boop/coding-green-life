@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { lookValue, readShop } from '../data/shop'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
 import { Avatar } from '../components/Avatar'
@@ -50,7 +51,7 @@ export default function GreenPortfolio() {
         {/* Profile header */}
         <div className="rounded-2xl p-6 text-center border-2" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-gold)' }}>
           <div className="flex justify-center mb-3">
-            <Avatar id={profile.avatar} size={72} />
+            <Avatar id={lookValue(profile.avatar, readShop(profile.drafts))} size={72} />
           </div>
           <p className="font-display text-2xl font-bold">{profile.name}</p>
           <p className="text-sm text-[var(--color-ink-dim)]">{profile.className}</p>

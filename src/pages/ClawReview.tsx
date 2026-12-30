@@ -233,7 +233,7 @@ function DollShelf({ save }: { save: ClawSave }) {
 
 export default function ClawReview() {
   const navigate = useNavigate()
-  const { profile, saveDraft } = useStudent()
+  const { profile, saveDraft, countWeek } = useStudent()
   const save = readClaw(profile?.drafts)
   const open = openQuestions(profile?.missions)
   const [balls, setBalls] = useState<Ball[]>(() => fillMachine(open, save))
@@ -358,6 +358,7 @@ export default function ClawReview() {
     const b = balls[caught!]
     const r = answer(save, b.q, { ok, streak, gold: b.gold, perfect: left === 1 && !spoiled.current, today: today() })
     saveDraft(CLAW_KEY, r.save)
+    if (ok) countWeek('claw')
     setStreak(r.streak)
     return r.dolls
   }

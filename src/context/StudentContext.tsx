@@ -28,6 +28,9 @@ import {
 } from '../lib/supabase'
 import { CHECK_IN_ENERGY, ECO_ACTION_ENERGY, didEcoActionToday, habitsOf, todayKey } from '../data/greenHabits'
 import { LAB_LEVELS } from '../data/codingLab'
+import { SHOP_KEY, itemOf, onSale, parseLook, readShop, type Slot } from '../data/shop'
+import { currentSeason } from '../lib/season'
+import { WEEK_KEY, bump, readWeek, type WeekKind } from '../lib/weekly'
 import { clearActiveProfile, loadActiveProfile, newId, saveProfile } from '../lib/storage'
 
 // Reward games unlock by passing missions, so nobody starts with free plays
@@ -67,6 +70,12 @@ interface StudentContextValue {
   /** Pay `each` tickets for every key not paid before; false when there was nothing new */
   claimTickets: (rewardKeys: string[], each: number) => boolean
   recordArcadeScore: (gameId: string, score: number) => { isBest: boolean }
+  /** one more towards this week's quests */
+  countWeek: (kind: WeekKind) => void
+  /** false when it is not for sale, already owned or too expensive */
+  buyItem: (itemId: string) => boolean
+  /** null takes it off */
+  wearItem: (slot: Slot, itemId: string | null) => void
   heroLevelName: string
   isMissionUnlocked: (missionId: string) => boolean
   resetProfile: () => void
@@ -135,7 +144,8 @@ function profileFromServer(
     term: row.term ?? undefined,
     name: row.name,
     className: row.class_name,
-    avatar: (row.avatar as AvatarId) || 'fern',
+    // the column also holds what is worn (see data/shop); the profile keeps only the base
+    avatar: parseLook(row.avatar).base,
     xp: row.xp ?? 0,
     level: row.level ?? 1,
     greenEnergy: row.green_energy ?? 0,
@@ -327,6 +337,33 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     return { ...a, tickets: a.tickets + n, rewarded: [...a.rewarded, rewardKey] }
   }
 
+  /** drafts with one more `kind` this week */
+  const counted = (p: StudentProfile, kind: WeekKind) => ({ ...(p.drafts ?? {}), [WEEK_KEY]: bump(readWeek(p.drafts), kind) })
+  const countWeek = (kind: WeekKind) => mutate((p) => ({ ...p, drafts: counted(p, kind) }))
+
+  // ---- shop -----------------------------------------------------------------
+  const buyItem = (itemId: string) => {
+    const cur = profileRef.current
+    const item = itemOf(itemId)
+    if (!cur || !item || !onSale(item, currentSeason()?.id ?? null)) return false
+    const shop = readShop(cur.drafts)
+    const a = { ...emptyArcade(), ...(cur.arcade ?? {}) }
+    if (shop.own.includes(itemId) || a.tickets < item.price) return false
+    mutate((p) => {
+      const s = readShop(p.drafts)
+      const arc = { ...emptyArcade(), ...(p.arcade ?? {}) }
+      // wear it at once: that is why it was bought
+      return { ...p, arcade: { ...arc, tickets: arc.tickets - item.price }, drafts: { ...(p.drafts ?? {}), [SHOP_KEY]: { ...s, own: [...s.own, itemId], [item.slot]: itemId } } }
+    })
+    return true
+  }
+  const wearItem = (slot: Slot, itemId: string | null) =>
+    mutate((p) => {
+      const s = readShop(p.drafts)
+      if (itemId && (!s.own.includes(itemId) || itemOf(itemId)?.slot !== slot)) return null
+      return { ...p, drafts: { ...(p.drafts ?? {}), [SHOP_KEY]: { ...s, [slot]: itemId ?? undefined } } }
+    })
+
   const isMissionUnlocked = (missionId: string) => {
     if (!profile) return false
     return missionLockReason(profile, missionId) === null
@@ -387,6 +424,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         attempts: [...profile.attempts, attempt],
         reflections: [...profile.reflections, reflection],
         arcade: passed ? grantTickets(profile, `mission:${missionId}`, TICKET_REWARDS.missionPass) : profile.arcade,
+        drafts: passed ? counted(profile, 'mission') : profile.drafts,
       }
     })
   }
@@ -419,6 +457,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         greenEnergy: profile.greenEnergy + (passed ? 10 : 3),
         codingLab: newLab,
         arcade: passed ? grantTickets(profile, `lab:${levelId}`, TICKET_REWARDS.labPass) : profile.arcade,
+        drafts: passed ? counted(profile, 'lab') : profile.drafts,
       }
     })
   }
@@ -445,6 +484,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         greenEnergy: p.greenEnergy + CHECK_IN_ENERGY,
         habits: { ...h, checkInDays: [...h.checkInDays, t] },
         arcade: grantTickets(p, `checkin:${t}`, TICKET_REWARDS.checkIn),
+        drafts: counted(p, 'checkin'),
       }
     })
     return true
@@ -462,6 +502,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         greenEnergy: p.greenEnergy + ECO_ACTION_ENERGY,
         habits: { ...h, ecoActions: [...h.ecoActions, entry] },
         arcade: grantTickets(p, `eco:${t}`, TICKET_REWARDS.ecoAction),
+        drafts: counted(p, 'eco'),
       }
     })
     return true
@@ -492,7 +533,7 @@ export function StudentProvider({ children }: { children: ReactNode }) {
     if (!cur || a.tickets <= 0) return false
     mutate((p) => {
       const arc = { ...emptyArcade(), ...(p.arcade ?? {}) }
-      return { ...p, arcade: { ...arc, tickets: arc.tickets - 1, plays: arc.plays + 1 } }
+      return { ...p, arcade: { ...arc, tickets: arc.tickets - 1, plays: arc.plays + 1 }, drafts: counted(p, 'arcade') }
     })
     return true
   }
@@ -545,6 +586,9 @@ export function StudentProvider({ children }: { children: ReactNode }) {
         spendTicket,
         claimTickets,
         recordArcadeScore,
+        countWeek,
+        buyItem,
+        wearItem,
         heroLevelName,
         isMissionUnlocked,
         resetProfile,

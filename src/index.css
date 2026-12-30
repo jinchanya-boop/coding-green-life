@@ -172,6 +172,21 @@ body {
   .forest-head { padding-right: 0; }
 }
 
+/* festive layer on Green City (SeasonLayer) */
+.season-fall { animation: season-fall linear infinite; }
+@keyframes season-fall {
+  from { transform: translate(0, -24px) rotate(0deg); }
+  50% { transform: translate(12px, 100px) rotate(180deg); }
+  to { transform: translate(-6px, 230px) rotate(360deg); }
+}
+.season-pop { opacity: 0; animation: season-pop 3.5s ease-out infinite; }
+@keyframes season-pop {
+  0% { opacity: 0; transform: scale(0.2); }
+  12% { opacity: 1; transform: scale(1); }
+  45% { opacity: 0; transform: scale(1.25); }
+  100% { opacity: 0; transform: scale(1.25); }
+}
+
 /* class tree picture: distances in cqw, so a small card moves the same way as the big one */
 .scene { container-type: inline-size; }
 .scene-cloud { animation: scene-cloud 46s linear infinite; }
@@ -258,7 +273,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .ambient-cloud, .ambient-bird, .ambient-tree, .pulse-ring,
-  .pop-in, .float-y, .flame, .grow-in, .confetti-piece, .char, [class*='scene-'] { animation: none; }
+  .pop-in, .float-y, .flame, .grow-in, .confetti-piece, .char, [class*='scene-'], [class*='season-'] { animation: none; }
+  .season-fall { display: none; }
+  .season-pop { opacity: 1; }
   .scene-cloud { left: 60%; }
   .confetti-piece { display: none; }
 }

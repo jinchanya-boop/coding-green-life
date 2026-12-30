@@ -7,7 +7,8 @@ export interface RosterRow {
   class_name: string
   avatar: string
   xp: number
-  missions: Record<string, { status: string; bestScore?: number }> | null
+  missions: Record<string, { status: string; bestScore?: number; lastAttemptAt?: string }> | null
+  badges?: { name?: string; icon?: string; earnedAt?: string }[] | null
   updated_at: string
 }
 

@@ -12,7 +12,7 @@ const BTN = 'rounded-xl px-4 min-h-11 text-sm'
 
 /** One project: play it (or read it), then give stars. The owner sees the stars instead. */
 export default function ProjectDetail() {
-  const { profile } = useStudent()
+  const { profile, countWeek } = useStudent()
   const { projectId } = useParams()
   const navigate = useNavigate()
   const [project, setProject] = useState<ProjectRow | null>(null)
@@ -139,7 +139,10 @@ export default function ProjectDetail() {
                 เล่นให้จบ 1 รอบก่อน แล้วช่องให้ดาวจะเปิดตรงนี้
               </p>
             )}
-            {!isOwner && !rated && (!g || played) && <RateForm projectId={found.id} me={profile.id} onSent={(f) => setFeedback((l) => [f, ...l])} />}
+            {!isOwner && !rated && (!g || played) && <RateForm projectId={found.id} me={profile.id} onSent={(f) => {
+                  setFeedback((l) => [f, ...l])
+                  countWeek('review')
+                }} />}
           </>
         )}
       </main>

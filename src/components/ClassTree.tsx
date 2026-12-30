@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { TICKET_REWARDS, useStudent } from '../context/StudentContext'
-import { toPlayers, type Player, type RosterRow } from '../lib/classBoard'
+import { toPlayers, type Player } from '../lib/classBoard'
 import { STAGES, classTree, stageKey, type ClassTree as Tree } from '../lib/classTree'
 import { burstConfetti } from '../lib/confetti'
 import { fluent } from '../lib/fluent'
 import { sfx } from '../lib/sfx'
-import { fetchClassRoster } from '../lib/supabase'
+import { useRoster } from '../lib/useClassData'
 
 type Move = 'sway' | 'flutter' | 'hop' | 'walk' | 'bob'
 type Thing = [pic: string, left: number, bottom: number, size: number, move?: Move]
@@ -147,33 +147,15 @@ export function ClassForest({ players, classes, onPick }: { players: Player[]; c
   )
 }
 
-// The map page is opened after every game, so the class list is asked for at most every 2 minutes.
-let cache: { who: string; at: number; players: Player[] } | null = null
-
 /** Small card on the student's map page. Shows nothing while offline. */
 export function ClassTreeBanner() {
   const { profile } = useStudent()
   const navigate = useNavigate()
+  const rows = useRoster()
+  const players = useMemo(() => toPlayers(rows ?? []), [rows])
   const id = profile?.id ?? ''
   const term = profile?.term
   const passed = Object.values(profile?.missions ?? {}).filter((m) => m.status === 'completed').length
-  // passing a mission must show up at once
-  const who = `${id}:${passed}`
-  const [players, setPlayers] = useState<Player[]>(() => (cache?.who === who ? cache.players : []))
-  useEffect(() => {
-    if (!id || (cache?.who === who && Date.now() - cache.at < 120_000)) return
-    let gone = false
-    fetchClassRoster(term)
-      .then((rows) => {
-        const list = toPlayers(rows as RosterRow[])
-        cache = { who, at: Date.now(), players: list }
-        if (!gone) setPlayers(list)
-      })
-      .catch(() => {})
-    return () => {
-      gone = true
-    }
-  }, [id, who, term])
 
   if (!profile || !players.some((p) => p.id === id)) return null
   const t = classTree(players, profile.className)

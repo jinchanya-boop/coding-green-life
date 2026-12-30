@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { MissionAttempt, Reflection, StudentProfile } from '../types'
+import { lookValue, readShop } from '../data/shop'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
@@ -97,7 +98,7 @@ async function upsertStudentRow(profile: StudentProfile): Promise<boolean> {
     student_code: profile.studentCode,
     name: profile.name,
     class_name: profile.className,
-    avatar: profile.avatar,
+    avatar: lookValue(profile.avatar, readShop(profile.drafts)),
     xp: profile.xp,
     level: profile.level,
     green_energy: profile.greenEnergy,
@@ -567,6 +568,20 @@ async function fetchEvery(table: 'projects' | 'peer_feedback') {
 }
 export const fetchAllProjects = () => fetchEvery('projects')
 
+/** Games put on the class arcade in the last `days` days: only what the map page's news needs. */
+export async function fetchRecentGames(days = 7) {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('projects')
+    .select('id, student_id, project_type, title, created_at')
+    .eq('project_type', 'class_game')
+    .gte('created_at', new Date(Date.now() - days * 864e5).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error) throw error
+  return data ?? []
+}
+
 export async function fetchProject(id: string) {
   if (!supabase) return null
   const { data, error } = await supabase.from('projects').select('*').eq('id', id).maybeSingle()
@@ -679,4 +694,36 @@ export async function teacherSetCurrentTerm(pin: string, term: string) {
   if (!supabase) return
   const { error } = await supabase.rpc('teacher_set_current_term', { p_pin: pin, p_term: term })
   if (error) throw rpcError(error)
+}
+
+// ---------------------------------------------------------------------------
+// News from the teacher (table cgl_news, see the end of schema.sql)
+// ---------------------------------------------------------------------------
+export interface NewsRow {
+  id: number
+  body: string
+  pic: string
+  class_name: string | null
+  until: string | null
+  created_at: string
+}
+/** null = the table is not there yet (schema.sql not run again) */
+export async function fetchNews(): Promise<NewsRow[] | null> {
+  if (!supabase) return []
+  const { data, error } = await supabase.from('cgl_news').select('*').order('created_at', { ascending: false }).limit(50)
+  if (error) {
+    if (/cgl_news|does not exist|schema cache/i.test(error.message)) return null
+    throw error
+  }
+  return (data ?? []) as NewsRow[]
+}
+export async function teacherPostNews(row: { body: string; pic: string; class_name: string | null; until: string | null }) {
+  if (!supabase) return
+  const { error } = await supabase.from('cgl_news').insert(row)
+  if (error) throw error
+}
+export async function teacherDeleteNews(id: number) {
+  if (!supabase) return
+  const { error } = await supabase.from('cgl_news').delete().eq('id', id)
+  if (error) throw error
 }

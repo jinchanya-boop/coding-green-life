@@ -26,6 +26,7 @@ const SatisfactionSurvey = lazy(() => import('./pages/SatisfactionSurvey'))
 const TeacherAccounts = lazy(() => import('./pages/TeacherAccounts'))
 const GreenArcade = lazy(() => import('./pages/GreenArcade'))
 const ClawReview = lazy(() => import('./pages/ClawReview'))
+const HeroShop = lazy(() => import('./pages/HeroShop'))
 
 function RequireProfile({ children }: { children: React.ReactElement }) {
   const { profile } = useStudent()
@@ -154,6 +155,14 @@ function Routed() {
         element={
           <RequireProfile>
             <GreenArcade />
+          </RequireProfile>
+        }
+      />
+      <Route
+        path="/shop"
+        element={
+          <RequireProfile>
+            <HeroShop />
           </RequireProfile>
         }
       />

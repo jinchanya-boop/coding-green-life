@@ -906,3 +906,25 @@ language sql stable security definer set search_path = public as $$
   order by r.pos
 $$;
 grant execute on function class_leaderboard(text) to anon, authenticated;
+
+-- ---------- Phase: news from the teacher (map page) ----------
+-- Short messages every logged-in student can read; only the teacher writes them.
+create table if not exists cgl_news (
+  id bigint generated always as identity primary key,
+  body text not null check (char_length(body) between 1 and 300),
+  pic text not null default 'megaphone' check (pic ~ '^[a-z0-9_]{1,40}$'),
+  class_name text,          -- null = every class
+  until date,               -- last day it is shown; null = until removed
+  created_at timestamptz not null default now()
+);
+alter table cgl_news enable row level security;
+drop policy if exists "cgl read news" on cgl_news;
+drop policy if exists "cgl write news" on cgl_news;
+drop policy if exists "cgl delete news" on cgl_news;
+create policy "cgl read news" on cgl_news for select
+  using ((select cgl_me()) is not null or (select cgl_is_teacher()));
+create policy "cgl write news" on cgl_news for insert
+  with check ((select cgl_is_teacher()));
+create policy "cgl delete news" on cgl_news for delete
+  using ((select cgl_is_teacher()));
+grant select, insert, delete on cgl_news to anon, authenticated;

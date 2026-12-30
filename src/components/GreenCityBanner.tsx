@@ -2,6 +2,9 @@
 // the student completes, the cleaner the city gets (smog clears, trees grow,
 // solar panels and a wind turbine appear). `health` is 0-100.
 
+import { currentSeason } from '../lib/season'
+import { SeasonLayer } from './SeasonLayer'
+
 // ordered from the centre outward so narrow (mobile) crops still show growth first
 const TREE_SLOTS = [400, 340, 460, 290, 520, 240, 570, 190, 620, 140, 670, 90, 720, 40, 770]
 
@@ -27,6 +30,7 @@ export function GreenCityBanner({ health = 0 }: { health?: number }) {
   const treeCount = 3 + Math.round(t * (TREE_SLOTS.length - 3))
   const smog = 1 - t
   const stage = stageLabel(health)
+  const season = currentSeason()
 
   return (
     <div className="relative rounded-3xl overflow-hidden mb-6 glass" style={{ height: 210 }}>
@@ -157,6 +161,8 @@ export function GreenCityBanner({ health = 0 }: { health?: number }) {
           </g>
         )}
       </svg>
+
+      {season && <SeasonLayer season={season} />}
 
       <div
         className="absolute inset-0 flex items-end justify-between gap-3 p-4"

@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ClassTreeBanner } from '../components/ClassTree'
+import { FriendFeed } from '../components/FriendFeed'
+import { NewsBanner } from '../components/NewsBanner'
+import { WeeklyQuests } from '../components/WeeklyQuests'
 import { useStudent } from '../context/StudentContext'
 import { Avatar } from '../components/Avatar'
 import { MissionNode } from '../components/MissionNode'
@@ -17,6 +20,7 @@ import { supabaseEnabled } from '../lib/supabase'
 import { SyncBadge } from '../components/SyncBadge'
 import { DOLLS, dollsFound, openQuestions, readClaw } from '../games/claw/clawContent'
 import { fluent } from '../lib/fluent'
+import { lookValue, readShop } from '../data/shop'
 
 function Tile({ icon, title, text, color, onClick }: { icon: string; title: string; text: string; color: string; onClick: () => void }) {
   return (
@@ -70,7 +74,7 @@ export default function StudentWorld() {
       <header className="sticky top-0 z-20 backdrop-blur-md bg-[var(--color-bg)]/80 border-b border-white/5">
         <div className="max-w-3xl mx-auto px-4 sm:px-5 pt-3.5 pb-3 flex items-center gap-3">
           <div className="relative">
-            <Avatar id={profile.avatar} size={48} />
+            <Avatar id={lookValue(profile.avatar, readShop(profile.drafts))} size={48} />
             <span className="absolute -bottom-1 -right-1 text-[10px] font-display font-bold rounded-full px-1.5 py-0.5" style={{ background: 'var(--color-gold)', color: 'var(--color-bg-deep)' }}>
               Lv{profile.level}
             </span>
@@ -127,9 +131,15 @@ export default function StudentWorld() {
       <main className="max-w-3xl mx-auto px-4 sm:px-5 mt-6 relative z-10">
         <GreenCityBanner health={health} />
 
+        <NewsBanner />
+
         <NextStepCard profile={profile} />
 
+        <WeeklyQuests />
+
         <ClassTreeBanner />
+
+        <FriendFeed />
 
         <DailyGreenPanel />
 
@@ -248,6 +258,7 @@ export default function StudentWorld() {
               color="#38BDF8"
               onClick={() => navigate('/arcade')}
             />
+            <Tile icon="🛍️" title="ร้านแต่งตัวฮีโร่" text="แลกหมวกและเพื่อนคู่ใจด้วยตั๋ว" color="#F2765C" onClick={() => navigate('/shop')} />
             <Tile icon="🎮" title="ตู้เกมของห้อง" text="ส่งเกมของเธอ เล่นเกมเพื่อน ให้ดาวกัน" color="#7DD3FC" onClick={() => navigate('/studio')} />
             <Tile icon="🏆" title="TOP 10 และเพื่อนๆ" text="ใครเข้ามาแล้ว ใครอยู่ด่านไหน" color="#F4B942" onClick={() => navigate('/progress')} />
             {profile.postTest && (
