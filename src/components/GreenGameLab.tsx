@@ -659,6 +659,7 @@ export function MyGamePlay({ game, onBest, onExit, exitLabel, first = false, how
       {playing ? (
         <LabGameCanvas
           canFull
+          shoot
           key={round}
           cfg={game.cfg}
           skin={game}
@@ -683,7 +684,10 @@ export function MyGamePlay({ game, onBest, onExit, exitLabel, first = false, how
               {last.score} แต้ม
             </p>
           ) : (
-            <p className="text-sm">{how ?? t.how}</p>
+            <>
+              <p className="text-sm">{how ?? t.how}</p>
+              {game.cfg.theme !== 'power' && <p className="text-sm font-semibold text-[var(--color-gold)]">💥 ใหม่! แตะค้างหรือกด Space ยิงของไม่ดีทิ้งได้</p>}
+            </>
           )}
           <button
             className="btn-gold rounded-xl px-8 py-3 font-display text-lg font-semibold"

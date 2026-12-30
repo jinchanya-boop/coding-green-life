@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { drawGame, type Skin } from '../games/lab/labDraw'
-import { GH, GW, GameSim, TICK, drive, roomAt, startTest, type GameConfig, type GameEvent, type Pilot, type TestRun, type Tester } from '../games/lab/labEngine'
+import { GH, GW, GameSim, SHOT_POINTS, TICK, drive, roomAt, startTest, type GameConfig, type GameEvent, type Pilot, type TestRun, type Tester } from '../games/lab/labEngine'
 import { sfx } from '../lib/sfx'
 import { FullBox, FullButton, useFullScreen } from './FullBox'
 
@@ -23,12 +23,14 @@ interface Props {
   loop?: boolean
   /** offer to play on the whole screen */
   canFull?: boolean
+  /** the player may shoot the bad things (finished games) */
+  shoot?: boolean
   label: string
 }
 const vars = (s: GameSim): LiveVars => ({ score: s.score, life: s.life, combo: s.combo, speed: s.speed, power: s.power > 0 })
 
 /** The student's game, playable. Remount with a new `key` to restart or change rules. */
-export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, canFull, label }: Props) {
+export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, canFull, shoot, label }: Props) {
   const fs = useFullScreen()
   const ref = useRef<HTMLCanvasElement>(null)
   const cb = useRef({ onEvent, onOver })
@@ -52,6 +54,8 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
     let byHand = !demo
     let target = GW / 2
     const keys = new Set<string>()
+    /** a finger or the mouse button is held down: keep firing */
+    let firing = false
     const pilot: Pilot = { skill: 99, move: 620, react: 0.45, want: demo }
 
     const frame = (now: number) => {
@@ -67,6 +71,7 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
           if (keys.has('ArrowLeft')) target = Math.max(34, sim.px - 40)
           if (keys.has('ArrowRight')) target = Math.min(GW - 34, sim.px + 40)
           sim.moveTo(target, TICK, keys.size ? 620 : 1500)
+          if (shoot && (firing || keys.has(' ') || keys.has('ArrowUp')) && sim.shoot()) sfx.zap()
         }
         sim.step(TICK)
       }
@@ -75,6 +80,7 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
         if (e.kind === 'good') sfx.pop()
         else if (e.kind === 'bad') sfx.bad()
         else if (e.kind === 'power') sfx.good()
+        else if (e.kind === 'blast') sfx.boom()
         cb.current.onEvent?.(e, vars(sim))
       }
       drawGame(g, sim, skin, fx)
@@ -114,7 +120,10 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
       if (sim.tapping) {
         const c = roomAt(p.x, p.y)
         if (c !== null) sim.tap(c)
-      }
+      } else if (shoot) firing = true
+    }
+    const up = () => {
+      firing = false
     }
     const move = (e: PointerEvent) => {
       if (byHand) target = at(e).x
@@ -131,6 +140,13 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
           keys.delete(e.key)
           target = sim.px
         }
+      } else if (shoot && (e.key === ' ' || e.key === 'ArrowUp')) {
+        if (sim.tapping) return
+        e.preventDefault()
+        if (e.type === 'keydown') {
+          takeOver()
+          keys.add(e.key)
+        } else keys.delete(e.key)
       } else if (e.type === 'keydown' && sim.tapping && /^[1-9]$/.test(e.key)) {
         takeOver()
         sim.tap(Number(e.key) - 1)
@@ -138,12 +154,16 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
     }
     canvas.addEventListener('pointerdown', down)
     canvas.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
     return () => {
       cancelAnimationFrame(raf)
       canvas.removeEventListener('pointerdown', down)
       canvas.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
     }
@@ -163,6 +183,7 @@ export function LabGameCanvas({ cfg, skin, demo, start, onEvent, onOver, loop, c
           )}
         </div>
       </FullBox>
+      {shoot && cfg.theme !== 'power' && <p className="text-center text-xs text-[#A7F3D0]">💥 แตะค้าง/คลิกค้างในเกม หรือกด Space เพื่อยิงของไม่ดี ยิงโดนได้ +{SHOT_POINTS} แต้ม</p>}
       {canFull && <FullButton fs={fs} />}
     </div>
   )

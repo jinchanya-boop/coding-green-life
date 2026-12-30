@@ -147,6 +147,40 @@ export function drawGame(g: CanvasRenderingContext2D, sim: GameSim, skin: Skin, 
       g.stroke()
     }
     pic(g, skin.hero, sim.px, PLAYER_Y + Math.sin(sim.t * 9) * 3, 84)
+    // shots: glowing green seeds of light
+    for (const s of sim.shots) {
+      g.beginPath()
+      g.ellipse(s.x, s.y + 14, 5, 16, 0, 0, 7)
+      g.fillStyle = 'rgba(134,239,172,0.45)'
+      g.fill()
+      g.beginPath()
+      g.ellipse(s.x, s.y, 7, 11, 0, 0, 7)
+      g.fillStyle = '#bbf7d0'
+      g.fill()
+      g.lineWidth = 3
+      g.strokeStyle = '#22c55e'
+      g.stroke()
+    }
+  }
+  // a burst where a shot destroyed something
+  for (const e of fx) {
+    const age = sim.t - e.t
+    if (e.kind !== 'blast' || age < 0 || age > 0.4) continue
+    const k = age / 0.4
+    g.globalAlpha = 1 - k
+    g.lineWidth = 6
+    g.strokeStyle = '#fde047'
+    g.beginPath()
+    g.arc(e.x, e.y, 16 + k * 46, 0, 7)
+    g.stroke()
+    g.fillStyle = '#fb923c'
+    for (let n = 0; n < 8; n++) {
+      const a = (n * Math.PI) / 4
+      g.beginPath()
+      g.arc(e.x + Math.cos(a) * (12 + k * 52), e.y + Math.sin(a) * (12 + k * 52), 6 * (1 - k) + 1, 0, 7)
+      g.fill()
+    }
+    g.globalAlpha = 1
   }
 
   for (const e of fx) {

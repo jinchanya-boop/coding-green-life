@@ -58,7 +58,7 @@ export interface Thing {
 }
 export interface GameEvent {
   t: number
-  kind: 'good' | 'bad' | 'power' | 'level' | 'over'
+  kind: 'good' | 'bad' | 'power' | 'level' | 'over' | 'blast'
   x: number
   y: number
   /** what the student's rule did, e.g. "score 10 → 20"; null = no rule, nothing happened */
@@ -71,6 +71,14 @@ export const roomTime = (speed: number) => Math.max(0.85, 3.1 - 0.24 * speed)
 export const spawnGap = (speed: number) => Math.max(0.36, 1.12 - 0.08 * speed)
 export const MAX_SPEED = 10
 const POWER_SECONDS = 5
+/** finished games: the player may shoot the bad things that fall */
+export const SHOT_SPEED = 760
+export const SHOT_GAP = 0.28
+export const SHOT_POINTS = 5
+export interface Shot {
+  x: number
+  y: number
+}
 
 export class GameSim {
   t = 0
@@ -88,6 +96,10 @@ export class GameSim {
   codeError: PyError | null = null
   catches = 0
   things: Thing[] = []
+  shots: Shot[] = []
+  /** bad things destroyed by a shot */
+  blasted = 0
+  private shotWait = 0
   over = false
   /** events since the last drain() */
   events: GameEvent[] = []
@@ -122,6 +134,13 @@ export class GameSim {
     const d = clamp(x, 34, GW - 34) - this.px
     this.px += clamp(d, -maxSpeed * dt, maxSpeed * dt)
   }
+  /** Fires one shot up from the player, if the last one was long enough ago. */
+  shoot(): boolean {
+    if (this.over || this.tapping || this.shotWait > 0) return false
+    this.shots.push({ x: this.px, y: PLAYER_Y - 44 })
+    this.shotWait = SHOT_GAP
+    return true
+  }
   /** power theme: switch a room's light off */
   tap(cell: number) {
     if (this.over) return
@@ -145,6 +164,8 @@ export class GameSim {
       this.things = this.things.filter((o) => this.t - o.born < o.ttl)
       return
     }
+    this.shotWait = Math.max(0, this.shotWait - dt)
+    this.moveShots(dt)
     const v = fallSpeed(this.speed)
     const keep: Thing[] = []
     const got: Thing[] = []
@@ -155,6 +176,24 @@ export class GameSim {
     }
     this.things = keep
     for (const o of got) if (!this.over) this.touch(o)
+  }
+
+  /** Shots fly up; one that meets a bad thing destroys it. Good things let shots pass. */
+  private moveShots(dt: number) {
+    if (!this.shots.length) return
+    const left: Shot[] = []
+    for (const s of this.shots) {
+      s.y -= SHOT_SPEED * dt
+      const i = this.things.findIndex((o) => !o.good && Math.abs(o.x - s.x) < 32 && Math.abs(o.y - s.y) < 36)
+      if (i >= 0) {
+        const [o] = this.things.splice(i, 1)
+        const before = this.score
+        this.score += SHOT_POINTS
+        this.blasted++
+        this.emit('blast', o.x, o.y, `💥 score ${before} → ${this.score}`)
+      } else if (s.y > -30) left.push(s)
+    }
+    this.shots = left
   }
 
   private spawn() {

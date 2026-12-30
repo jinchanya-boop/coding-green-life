@@ -54,5 +54,10 @@ export const sfx = {
   flap: () => tone(380, 0.06, 'sine', 0.05, 520),
   merge: (level: number) => tone(300 + level * 70, 0.12, 'triangle', 0.07, 400 + level * 90),
   levelUp: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.14, 'triangle', 0.06, undefined, i * 0.09)),
+  zap: () => tone(900, 0.07, 'square', 0.025, 1500),
+  boom: () => {
+    tone(240, 0.2, 'sawtooth', 0.05, 60)
+    tone(660, 0.1, 'triangle', 0.05, 1200, 0.04)
+  },
   end: () => [784, 659, 523].forEach((f, i) => tone(f, 0.18, 'triangle', 0.06, undefined, i * 0.12)),
 }

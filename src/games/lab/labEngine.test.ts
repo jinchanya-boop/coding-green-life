@@ -75,3 +75,25 @@ it('scores add up to 100 at best', () => {
   expect(4 * rulePoints(0) + tunePoints(3, 1)).toBe(100)
   expect([rulePoints(9), tunePoints(3, 50), tunePoints(0, 3)]).toEqual([5, 30, 8])
 })
+
+describe('shooting the bad things', () => {
+  const cfg: GameConfig = { theme: 'water', rules: RIGHT_RULES, speed: 2, lives: 3, seconds: 60 }
+  const at = (s: GameSim, good: boolean, x: number, y: number) => s.things.push({ id: 900 + s.things.length, good, pic: 0, x, y, cell: -1, born: 0, ttl: 99 })
+  it('destroys a bad thing for 5 points, lets good things through, and waits between shots', () => {
+    const s = new GameSim(cfg, () => 0.99)
+    s.px = 300
+    at(s, true, 300, 300)
+    at(s, false, 300, 200)
+    expect(s.shoot()).toBe(true)
+    expect(s.shoot()).toBe(false) // too soon
+    for (let k = 0; k < 30; k++) s.step(TICK)
+    expect(s.blasted).toBe(1)
+    expect(s.score).toBe(5)
+    expect(s.things.some((o) => o.id === 900)).toBe(true) // the good one is still there
+    expect(s.life).toBe(3)
+    expect(s.drain().some((e) => e.kind === 'blast')).toBe(true)
+  })
+  it('cannot shoot in the rooms game', () => {
+    expect(new GameSim({ ...cfg, theme: 'power' }).shoot()).toBe(false)
+  })
+})
