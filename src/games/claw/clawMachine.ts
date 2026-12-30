@@ -136,38 +136,66 @@ function img(key: string) {
 }
 
 const GOLD_BALL = { color: '#f59e0b', dark: '#b45309' }
-function drawBall(g: CanvasRenderingContext2D, b: Ball, x: number, y: number, glow: boolean) {
-  const t = b.gold ? GOLD_BALL : topicOf(b.q.topic)
+/** The jackpot: a shining gold capsule with a star inside. */
+function drawGold(g: CanvasRenderingContext2D, x: number, y: number) {
   g.save()
-  if (glow || b.gold) {
-    g.shadowColor = b.gold ? '#fde047' : '#fff'
-    g.shadowBlur = 26
-  }
+  g.shadowColor = '#fde047'
+  g.shadowBlur = 26
   g.beginPath()
   g.arc(x, y, R, 0, 7)
-  g.fillStyle = b.gold ? '#fde047' : '#f0fdfa'
+  g.fillStyle = '#fde047'
   g.fill()
-  if (b.gold) g.fill() // twice: a stronger glow
+  g.fill() // twice: a stronger glow
   g.restore()
-  // coloured lower half, clear upper half, like a toy capsule
   g.beginPath()
   g.arc(x, y, R, 0, Math.PI)
-  g.fillStyle = t.color
+  g.fillStyle = GOLD_BALL.color
   g.fill()
-  g.fillStyle = t.dark
-  g.fillRect(x - R, y - 2, R * 2, 5)
-  const i = img(b.gold ? 'star_face' : topicOf(b.q.topic).pic)
-  const size = b.gold ? 58 : 42
-  if (i.complete && i.naturalWidth) g.drawImage(i, x - size / 2, y - size / 2 - 1, size, size)
+  const i = img('star_face')
+  if (i.complete && i.naturalWidth) g.drawImage(i, x - 29, y - 30, 58, 58)
   g.beginPath()
   g.arc(x, y, R, 0, 7)
-  g.lineWidth = glow ? 5 : 3
-  g.strokeStyle = glow ? '#fff' : t.dark
+  g.lineWidth = 3
+  g.strokeStyle = GOLD_BALL.dark
   g.stroke()
+}
+
+/** A doll sitting on a cushion in its topic colour, with the topic badge at its side. */
+function drawBall(g: CanvasRenderingContext2D, b: Ball, x: number, y: number, glow: boolean) {
+  if (b.gold || !b.doll) return drawGold(g, x, y)
+  const t = topicOf(b.q.topic)
+  // cushion
   g.beginPath()
-  g.ellipse(x - 16, y - 22, 10, 5, -0.7, 0, 7)
-  g.fillStyle = 'rgba(255,255,255,0.9)'
+  g.ellipse(x, y + R - 8, R * 0.95, 11, 0, 0, 7)
+  g.fillStyle = t.color
   g.fill()
+  g.lineWidth = 3
+  g.strokeStyle = t.dark
+  g.stroke()
+  // the doll, with a white outline glow when the claw is above it
+  const d = img(b.doll)
+  if (d.complete && d.naturalWidth) {
+    g.save()
+    g.shadowColor = glow ? '#ffffff' : 'rgba(0,0,0,0.35)'
+    g.shadowBlur = glow ? 22 : 8
+    g.shadowOffsetY = glow ? 0 : 4
+    const s = R * 2.3
+    g.drawImage(d, x - s / 2, y - s / 2 - 6, s, s)
+    if (glow) g.drawImage(d, x - s / 2, y - s / 2 - 6, s, s)
+    g.restore()
+  }
+  // topic badge
+  const bx = x + R * 0.72
+  const by = y + R * 0.38
+  g.beginPath()
+  g.arc(bx, by, 13, 0, 7)
+  g.fillStyle = '#f0fdfa'
+  g.fill()
+  g.lineWidth = 2.5
+  g.strokeStyle = t.dark
+  g.stroke()
+  const p = img(t.pic)
+  if (p.complete && p.naturalWidth) g.drawImage(p, bx - 10, by - 10, 20, 20)
 }
 
 /** sparkles around the jackpot ball */

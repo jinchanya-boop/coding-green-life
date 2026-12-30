@@ -110,3 +110,22 @@ describe('claw machine', () => {
     expect(readClaw({ claw: { right: ['c1'] } })).toEqual({ ...empty, right: ['c1'] })
   })
 })
+
+describe('dolls in the machine', () => {
+  it('shows three different dolls of each topic, new ones first, and the one caught is the one won', () => {
+    const owned = { robot: 2, octopus: 1, owl: 1 }
+    const balls = fillMachine(QUESTIONS, { ...empty, dolls: owned })
+    for (const t of TOPICS) {
+      const mine = balls.filter((b) => b.q.topic === t.id).map((b) => b.doll)
+      expect(new Set(mine).size).toBe(3)
+      expect(mine.every((d) => DOLLS.find((x) => x.pic === d)?.set === t.id)).toBe(true)
+    }
+    expect(balls.filter((b) => b.q.topic === 'code').map((b) => b.doll)).toContain('fox')
+    expect(balls.filter((b) => b.q.topic === 'code').map((b) => b.doll)).not.toContain('robot')
+    const q = QUESTIONS.find((x) => x.topic === 'eco')!
+    const r = answer(empty, q, { ...ok, doll: 'koala' }, noLuck)
+    expect(r.dolls.map((d) => d.pic)).toEqual(['koala'])
+    // a doll from another topic is not trusted
+    expect(answer(empty, q, { ...ok, doll: 'robot' }, noLuck).dolls[0].set).toBe('eco')
+  })
+})

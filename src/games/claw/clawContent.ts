@@ -97,7 +97,7 @@ export const SECRETS: Secret[] = [
   { pic: 'butterfly', name: 'ผีเสื้อล้มแล้วลุก', set: 'secret', riddle: 'ใครพลาดแล้วกลับมาแก้ตัว จะได้เห็นปีกของฉัน', why: 'แก้ข้อที่เคยผิดได้ครบ 3 ข้อ' },
   { pic: 't_rex', name: 'ไดโนไร้พ่าย', set: 'secret', riddle: 'ฉันออกมาเมื่อตู้ว่างเปล่า และไม่มีใครพลาดสักข้อ', why: 'ตอบถูกทั้งตู้โดยไม่พลาดเลย' },
   { pic: 'rooster', name: 'ไก่ขันทุกเช้า', set: 'secret', riddle: 'ฉันชอบคนมาสม่ำเสมอ ไม่ใช่มาวันเดียวแล้วหาย', why: 'มาตอบคำถามถูกครบ 3 วัน' },
-  { pic: 'ghost', name: 'ผีน้อยนำโชค', set: 'secret', riddle: 'ฉันซ่อนในลูกไหนก็ได้ ยิ่งตอบถูกบ่อย ยิ่งมีโอกาสเจอ', why: 'โชคดีเจอในลูกบอล' },
+  { pic: 'ghost', name: 'ผีน้อยนำโชค', set: 'secret', riddle: 'ฉันซ่อนอยู่หลังตุ๊กตาตัวไหนก็ได้ ยิ่งตอบถูกบ่อย ยิ่งมีโอกาสเจอ', why: 'โชคดีเจอหลังตุ๊กตา' },
 ]
 const FIXES = 3
 const DAYS = 3
@@ -145,14 +145,23 @@ export interface Ball {
   gone: boolean
   /** the jackpot ball */
   gold?: boolean
+  /** the doll sitting in the machine (its pic); a right answer wins this one */
+  doll?: string
 }
 export const BALLS = 9
 /** Nine balls, three of each topic: mistakes first, then new questions, then old ones. */
 export function fillMachine(open: ClawQuestion[], save: ClawSave, rng: () => number = Math.random): Ball[] {
   const mix = <T,>(a: T[]) => a.map((v) => ({ v, k: rng() })).sort((x, y) => x.k - y.k).map((x) => x.v)
   const rank = (q: ClawQuestion) => (save.wrong.includes(q.id) ? 0 : save.right.includes(q.id) ? 2 : 1)
-  const picked = TOPICS.flatMap((t) => mix(open.filter((q) => q.topic === t.id)).sort((a, b) => rank(a) - rank(b)).slice(0, BALLS / TOPICS.length))
-  return withGold(mix(picked).map((q) => ({ q, gone: false })), save, rng)
+  const picked = TOPICS.flatMap((t) => {
+    // dolls they have fewest of come first, so the machine shows new ones
+    const dolls = mix(DOLLS.filter((d) => d.set === t.id)).sort((a, b) => (save.dolls[a.pic] ?? 0) - (save.dolls[b.pic] ?? 0))
+    return mix(open.filter((q) => q.topic === t.id))
+      .sort((a, b) => rank(a) - rank(b))
+      .slice(0, BALLS / TOPICS.length)
+      .map((q, i) => ({ q, gone: false, doll: dolls[i % dolls.length].pic }))
+  })
+  return withGold(mix(picked), save, rng)
 }
 
 /** Puts the golden ball in the machine when the lamps are full and there is none yet. */
@@ -168,6 +177,8 @@ export interface Turn {
   /** right answers in a row before this one */
   streak: number
   gold?: boolean
+  /** the doll on the ball that was caught */
+  doll?: string
   /** this ball empties the machine and no answer was wrong */
   perfect?: boolean
   /** today, as YYYY-MM-DD */
@@ -194,7 +205,11 @@ export function answer(save: ClawSave, q: ClawQuestion, turn: Turn, rng: () => n
   const from = (set: Doll['set']) => give(DOLLS.filter((d) => d.set === set).reduce((a, b) => ((have[b.pic] ?? 0) < (have[a.pic] ?? 0) ? b : a)))
   const rare = streak % RARE_STREAK === 0
   if (turn.gold) TOPICS.forEach((t) => from(t.id))
-  else if (!rare) from(q.topic)
+  else if (!rare) {
+    const shown = DOLLS.find((d) => d.pic === turn.doll && d.set === q.topic)
+    if (shown) give(shown)
+    else from(q.topic)
+  }
   if (rare) from('rare')
 
   const fixed = save.wrong.includes(q.id) ? [...new Set([...save.fixed, q.id])] : save.fixed

@@ -178,7 +178,7 @@ export default function Onboarding() {
                   className="flex flex-col items-center gap-1.5 rounded-xl py-3"
                   style={{ background: avatar === a.id ? `${a.color}1A` : 'transparent', border: `1.5px solid ${avatar === a.id ? a.color : 'var(--color-surface-3)'}` }}
                 >
-                  <Avatar id={a.id} size={40} />
+                  <Avatar id={a.id} size={60} />
                   <span className="text-xs text-[var(--color-ink-dim)]">{a.label}</span>
                 </button>
               ))}

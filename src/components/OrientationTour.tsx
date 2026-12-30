@@ -77,7 +77,7 @@ export function OrientationTour({ onClose }: { onClose: () => void }) {
                       className="rounded-2xl p-1.5 transition-all"
                       style={{ border: `2px solid ${on ? a.color : 'transparent'}`, background: on ? `${a.color}1A` : 'transparent' }}
                     >
-                      <Avatar id={a.id} size={44} />
+                      <Avatar id={a.id} size={56} />
                     </button>
                   )
                 })}

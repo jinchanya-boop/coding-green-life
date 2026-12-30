@@ -140,9 +140,9 @@ function BallDialog({ ball, streak, onAnswer, onClose }: { ball: Ball; streak: n
               ) : (
                 <>
                   <p className="text-5xl">💡</p>
-                  <p className="font-display text-xl font-bold text-[#fdba74]">ยังไม่ใช่นะ ลูกบอลจะกลับลงตู้</p>
+                  <p className="font-display text-xl font-bold text-[#fdba74]">ยังไม่ใช่นะ ตุ๊กตาจะกลับลงตู้</p>
                   <p className="text-sm">
-                    {ball.gold ? 'ลูกทองกลายเป็นลูกธรรมดาแล้ว ตอบถูกอีก 2 ข้อ ลูกทองจะกลับมา' : 'อ่านตรงนี้ แล้วคีบลูกเดิมมาแก้ตัวได้เลย'}
+                    {ball.gold ? 'ลูกทองกลายเป็นตุ๊กตาธรรมดาแล้ว ตอบถูกอีก 2 ข้อ ลูกทองจะกลับมา' : 'อ่านตรงนี้ แล้วคีบตัวเดิมมาแก้ตัวได้เลย'}
                   </p>
                 </>
               )}
@@ -308,7 +308,7 @@ export default function ClawReview() {
       if (e === 'back') setBusy(false)
       if (e === 'missed') {
         setBusy(false)
-        setNote('ตรงนี้ไม่มีลูกบอลแล้ว เลื่อนไปหาลูกที่มีวงสว่างนะ')
+        setNote('ตรงนี้ไม่มีตุ๊กตาแล้ว เลื่อนไปหาตัวที่ยังอยู่ในตู้นะ')
       }
       drawMachine(g, c, ballsRef.current, jackRef.current)
     }
@@ -356,7 +356,7 @@ export default function ClawReview() {
   const onAnswer = (ok: boolean) => {
     if (!ok) spoiled.current = true
     const b = balls[caught!]
-    const r = answer(save, b.q, { ok, streak, gold: b.gold, perfect: left === 1 && !spoiled.current, today: today() })
+    const r = answer(save, b.q, { ok, streak, gold: b.gold, doll: b.doll, perfect: left === 1 && !spoiled.current, today: today() })
     saveDraft(CLAW_KEY, r.save)
     if (ok) countWeek('claw')
     setStreak(r.streak)
@@ -376,7 +376,7 @@ export default function ClawReview() {
     }
     setCaught(null)
     const newGold = next.some((b) => b.gold && !b.gone) && !balls.some((b) => b.gold)
-    setNote(newGold ? '🌟 ลูกทองแจ็คพอตมาแล้ว! รีบไปคีบเลย' : ok ? null : 'ลูกบอลกลับลงตู้แล้ว คีบมาแก้ตัวได้เลย')
+    setNote(newGold ? '🌟 ลูกทองแจ็คพอตมาแล้ว! รีบไปคีบเลย' : ok ? null : 'ตุ๊กตากลับลงตู้แล้ว คีบมาแก้ตัวได้เลย')
   }
   const refill = () => {
     setBalls(fillMachine(open, save))
@@ -422,7 +422,7 @@ export default function ClawReview() {
         {!ready && (
           <div className="rounded-2xl p-6 text-center space-y-3" style={{ background: 'var(--color-surface)', border: `2px solid ${GOLD}` }}>
             <img src={fluent('teddy_bear')} alt="" className="w-24 h-24 mx-auto float-y" />
-            <p className="font-display text-lg font-semibold">ตู้คีบยังไม่มีลูกบอล</p>
+            <p className="font-display text-lg font-semibold">ตู้คีบยังไม่มีตุ๊กตา</p>
             <p className="text-sm">ผ่านภารกิจ M01 ก่อน แล้วคำถามจากเรื่องที่เรียนจะมาอยู่ในตู้นี้</p>
             <button onClick={() => navigate('/world')} className="btn-primary rounded-xl px-6 py-3 font-display font-semibold">
               ไปทำภารกิจ →
@@ -438,7 +438,7 @@ export default function ClawReview() {
             className="claw-box rounded-3xl p-2.5 space-y-2.5"
             top={
                 <div className="flex items-center justify-between gap-2 px-1.5 text-sm font-bold text-[#1f2937]">
-                  <span>เหลือ {left} ลูก</span>
+                  <span>เหลือ {left} ตัว</span>
                   <span aria-label={`ถูกติดกัน ${streak % RARE_STREAK} จาก ${RARE_STREAK}`}>
                     หายาก {'⭐'.repeat(streak % RARE_STREAK)}
                     {'☆'.repeat(RARE_STREAK - (streak % RARE_STREAK))}
@@ -458,7 +458,7 @@ export default function ClawReview() {
               </>
             }
           >
-            <canvas ref={canvasRef} width={CW} height={CH} role="img" aria-label={`ตู้คีบ มีลูกบอล ${left} ลูก ไฟแจ็คพอต ${save.jack} จาก ${JACKPOT_AT} ดวง`} className="block w-full rounded-2xl cursor-pointer select-none" style={{ touchAction: 'pan-y' }} />
+            <canvas ref={canvasRef} width={CW} height={CH} role="img" aria-label={`ตู้คีบ มีตุ๊กตา ${left} ตัว ไฟแจ็คพอต ${save.jack} จาก ${JACKPOT_AT} ดวง`} className="block w-full rounded-2xl cursor-pointer select-none" style={{ touchAction: 'pan-y' }} />
           </FullBox>
         )}
         {playing && <FullButton fs={fs} />}
@@ -495,7 +495,7 @@ export default function ClawReview() {
               {open.length < 30 && ' · ผ่านภารกิจต่อไปเพื่อเปิดคำถามเพิ่ม'}
             </p>
             <button onClick={refill} className="btn-gold w-full rounded-xl py-3 font-display font-semibold">
-              🔄 เติมลูกบอลใหม่
+              🔄 เติมตุ๊กตาใหม่
             </button>
           </div>
         )}

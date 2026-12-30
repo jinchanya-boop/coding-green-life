@@ -270,12 +270,13 @@ const exportReflectionsCsv = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 mt-6 space-y-6">
+        {/* stays mounted while the class list reloads, so a half-typed message is not lost */}
+        <TeacherNews classes={[...new Set(students.map((s) => s.class_name).filter(Boolean))]} />
         {loading && <p className="text-[var(--color-ink-dim)] text-sm">กำลังโหลดข้อมูล...</p>}
         {error && <p className="text-[var(--color-coral)] text-sm">เกิดข้อผิดพลาด: {error}</p>}
 
         {!loading && !error && (
           <>
-            <TeacherNews classes={[...new Set(students.map((s) => s.class_name).filter(Boolean))]} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { label: 'นักเรียนทั้งหมด', value: students.length },

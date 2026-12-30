@@ -152,7 +152,7 @@ export default function StudentWorld() {
           <span className="flex-1 min-w-0">
             <span className="block font-display text-lg font-bold">ตู้คีบรักษ์โลก</span>
             <span className="block text-xs">
-              {openQuestions(profile.missions).length ? 'คีบลูกบอล ตอบคำถามทบทวน ลุ้นแจ็คพอตและตัวลับ' : '🔒 ผ่านภารกิจ M01 แล้วมาคีบกัน'}
+              {openQuestions(profile.missions).length ? 'คีบตุ๊กตา ตอบคำถามทบทวน ลุ้นแจ็คพอตและตัวลับ' : '🔒 ผ่านภารกิจ M01 แล้วมาคีบกัน'}
             </span>
           </span>
           <span className="chip chip-gold shrink-0">
