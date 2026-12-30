@@ -10,6 +10,7 @@ import { dollPic } from '../games/claw/plush'
 const dollSrc = (pic: string) => dollPic(pic, fluent)
 import { burstConfetti } from '../lib/confetti'
 import { fluent } from '../lib/fluent'
+import { music } from '../lib/music'
 import { isMuted, setMuted, sfx } from '../lib/sfx'
 import { shuffleOptions } from '../lib/shuffle'
 
@@ -269,6 +270,7 @@ export default function ClawReview() {
   const [note, setNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [muted, setMutedState] = useState(isMuted())
+  const [tunes, setTunes] = useState(music.isOn())
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const claw = useRef<Claw | null>(null)
   const ballsRef = useRef(balls)
@@ -290,6 +292,25 @@ export default function ClawReview() {
   useEffect(() => {
     ballsRef.current = balls
   }, [balls])
+  // music starts with the first tap in the page (browsers need one) and stops on leaving
+  useEffect(() => {
+    const go = () => music.start()
+    window.addEventListener('pointerdown', go, { once: true })
+    window.addEventListener('keydown', go, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', go)
+      window.removeEventListener('keydown', go)
+      music.stop()
+      music.hype(false)
+      music.duck(false)
+    }
+  }, [])
+  useEffect(() => {
+    music.hype(balls.some((b) => b.gold && !b.gone))
+  }, [balls])
+  useEffect(() => {
+    music.duck(caught !== null)
+  }, [caught])
   useEffect(() => {
     jackRef.current = save.jack
   }, [save.jack])
@@ -436,8 +457,24 @@ export default function ClawReview() {
           <h1 className="font-display text-lg sm:text-xl font-bold flex-1 text-center">🧸 ตู้คีบรักษ์โลก</h1>
           <button
             onClick={() => {
+              music.setOn(!tunes)
+              setTunes(!tunes)
+              if (!tunes) music.start()
+            }}
+            disabled={muted}
+            aria-pressed={tunes && !muted}
+            aria-label={tunes ? 'ปิดเพลง' : 'เปิดเพลง'}
+            title={tunes ? 'ปิดเพลง' : 'เปิดเพลง'}
+            className="btn-ghost rounded-full w-10 h-10 text-sm shrink-0 disabled:opacity-40"
+            style={{ textDecoration: tunes && !muted ? undefined : 'line-through' }}
+          >
+            🎵
+          </button>
+          <button
+            onClick={() => {
               setMuted(!muted)
               setMutedState(!muted)
+              music.refresh()
             }}
             aria-label={muted ? 'เปิดเสียง' : 'ปิดเสียง'}
             className="btn-ghost rounded-full w-10 h-10 text-sm shrink-0"

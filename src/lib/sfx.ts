@@ -3,6 +3,17 @@ const MUTE_KEY = 'cgl_sfx_muted'
 let ctx: AudioContext | null = null
 let muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1'
 
+/** The shared audio context (made on first use), or null when the browser has no audio. */
+export function audio(): AudioContext | null {
+  try {
+    ctx = ctx ?? new AudioContext()
+    if (ctx.state === 'suspended') void ctx.resume()
+    return ctx
+  } catch {
+    return null
+  }
+}
+
 export function isMuted() {
   return muted
 }
