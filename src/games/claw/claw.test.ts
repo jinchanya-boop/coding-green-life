@@ -129,3 +129,11 @@ describe('dolls in the machine', () => {
     expect(answer(empty, q, { ...ok, doll: 'robot' }, noLuck).dolls[0].set).toBe('eco')
   })
 })
+
+describe('questions that need a picture', () => {
+  it('show a chart, a figure or the code they talk about', () => {
+    const needs = QUESTIONS.filter((q) => /กราฟ|ผังงาน|คำสั่ง|เงื่อนไข|มิฉะนั้น/.test(q.q))
+    expect(needs.map((q) => q.id)).toEqual(['c1', 'c6', 'c7', 'c8', 'c9', 'c10'])
+    for (const q of needs) expect(!!(q.chart || q.figure || q.code)).toBe(true)
+  })
+})

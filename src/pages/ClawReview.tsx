@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AmbientBackground } from '../components/AmbientBackground'
+import { ClawCode, ClawFigure } from '../components/ClawFigure'
 import { FullBox, FullButton, useFullScreen } from '../components/FullBox'
 import { useStudent } from '../context/StudentContext'
 import { CLAW_KEY, DOLLS, JACKPOT_AT, RARE_STREAK, SECRETS, SLIP, TOPICS, answer, dollsFound, fillMachine, openQuestions, readClaw, secretsFound, topicOf, withGold, type Ball, type ClawSave, type Doll, type Secret } from '../games/claw/clawContent'
@@ -136,6 +137,8 @@ function BallDialog({ ball, streak, onAnswer, onClose }: { ball: Ball; streak: n
               </p>
               <p className="text-lg font-semibold leading-relaxed">{ball.q.q}</p>
               {ball.q.chart && <QuestionChart chart={ball.q.chart} color={t.color} />}
+              {ball.q.figure && <ClawFigure kind={ball.q.figure} />}
+              {ball.q.code && <ClawCode code={ball.q.code} />}
               <div className="space-y-2">
                 {options.map((o, i) => (
                   <button key={o} onClick={() => choose(i)} className="w-full text-left rounded-xl px-4 py-2.5 min-h-12 flex items-center gap-3 transition-colors hover:bg-white/10" style={{ background: 'var(--color-surface-2)', border: `2px solid ${t.color}66` }}>
