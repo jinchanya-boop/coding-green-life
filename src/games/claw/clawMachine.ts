@@ -1,4 +1,5 @@
 import { fluent } from '../../lib/fluent'
+import { dollPic } from './plush'
 import { JACKPOT_AT, topicOf, type Ball } from './clawContent'
 
 /** The machine itself: claw movement, and one draw function. No React, no questions. */
@@ -125,12 +126,13 @@ export class Claw {
 }
 
 const cache = new Map<string, HTMLImageElement>()
-function img(key: string) {
-  let i = cache.get(key)
+function img(key: string, doll = false) {
+  const id = doll ? `doll:${key}` : key
+  let i = cache.get(id)
   if (!i) {
     i = new Image()
-    i.src = fluent(key)
-    cache.set(key, i)
+    i.src = doll ? dollPic(key, fluent) : fluent(key)
+    cache.set(id, i)
   }
   return i
 }
@@ -160,39 +162,38 @@ function drawGold(g: CanvasRenderingContext2D, x: number, y: number) {
   g.stroke()
 }
 
-/** A doll sitting on a cushion in its topic colour, with the topic badge at its side. */
+/** A soft-toy doll standing on the floor, with the topic badge on a small tag at its feet. */
 function drawBall(g: CanvasRenderingContext2D, b: Ball, x: number, y: number, glow: boolean) {
   if (b.gold || !b.doll) return drawGold(g, x, y)
   const t = topicOf(b.q.topic)
-  // cushion
+  // soft shadow on the floor
   g.beginPath()
-  g.ellipse(x, y + R - 8, R * 0.95, 11, 0, 0, 7)
-  g.fillStyle = t.color
+  g.ellipse(x, y + R + 2, R * 0.8, 7, 0, 0, 7)
+  g.fillStyle = 'rgba(120,20,50,0.18)'
   g.fill()
-  g.lineWidth = 3
-  g.strokeStyle = t.dark
-  g.stroke()
-  // the doll, with a white outline glow when the claw is above it
-  const d = img(b.doll)
+  // the drawing is 260 x 300 with the feet at about y = 232 of 300
+  const d = img(b.doll, true)
+  const w = R * 2.5
+  const h = (w * 300) / 260
   if (d.complete && d.naturalWidth) {
     g.save()
-    g.shadowColor = glow ? '#ffffff' : 'rgba(0,0,0,0.35)'
-    g.shadowBlur = glow ? 22 : 8
-    g.shadowOffsetY = glow ? 0 : 4
-    const s = R * 2.3
-    g.drawImage(d, x - s / 2, y - s / 2 - 6, s, s)
-    if (glow) g.drawImage(d, x - s / 2, y - s / 2 - 6, s, s)
+    if (glow) {
+      g.shadowColor = '#ffffff'
+      g.shadowBlur = 24
+      g.drawImage(d, x - w / 2, y + R + 4 - h * 0.94, w, h)
+    }
+    g.drawImage(d, x - w / 2, y + R + 4 - h * 0.94, w, h)
     g.restore()
   }
   // topic badge
-  const bx = x + R * 0.72
-  const by = y + R * 0.38
+  const bx = x + R * 0.78
+  const by = y + R * 0.55
   g.beginPath()
   g.arc(bx, by, 13, 0, 7)
-  g.fillStyle = '#f0fdfa'
+  g.fillStyle = '#fff'
   g.fill()
-  g.lineWidth = 2.5
-  g.strokeStyle = t.dark
+  g.lineWidth = 3
+  g.strokeStyle = t.color
   g.stroke()
   const p = img(t.pic)
   if (p.complete && p.naturalWidth) g.drawImage(p, bx - 10, by - 10, 20, 20)
@@ -217,46 +218,57 @@ function drawSparkles(g: CanvasRenderingContext2D, x: number, y: number, t: numb
 
 /** jack = lamps lit for the jackpot */
 export function drawMachine(g: CanvasRenderingContext2D, claw: Claw, balls: Ball[], jack: number) {
-  const bg = g.createLinearGradient(0, 0, 0, CH)
-  bg.addColorStop(0, '#0f766e')
-  bg.addColorStop(0.65, '#134e4a')
-  bg.addColorStop(1, '#0b3b36')
-  g.fillStyle = bg
+  // pink curtain stripes behind the glass
+  g.fillStyle = '#ffd6e0'
   g.fillRect(0, 0, CW, CH)
-  // leaves and fireflies behind the glass
-  g.fillStyle = 'rgba(94,234,212,0.10)'
-  for (let k = 0; k < 7; k++) {
+  g.fillStyle = '#ffc4d3'
+  for (let x = 0; x < CW; x += 64) g.fillRect(x, 0, 32, CH)
+  const light = g.createLinearGradient(0, 40, 0, CH)
+  light.addColorStop(0, 'rgba(255,255,255,0.35)')
+  light.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = light
+  g.fillRect(0, 0, CW, CH)
+  // little hearts and stars twinkling
+  for (let k = 0; k < 14; k++) {
+    g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(claw.t * 1.2 + k))
+    g.fillStyle = k % 2 ? '#fff' : '#ff8fab'
+    const px = (k * 137 + 40) % CW
+    const py = 90 + ((k * 61) % 150) + Math.sin(claw.t + k) * 5
     g.beginPath()
-    g.ellipse(50 + k * 92, 190 + (k % 3) * 26, 20, 62, (k % 2 ? 1 : -1) * 0.35, 0, 7)
-    g.fill()
-  }
-  for (let k = 0; k < 22; k++) {
-    g.globalAlpha = 0.35 + 0.55 * Math.abs(Math.sin(claw.t * 1.4 + k))
-    g.fillStyle = '#fef08a'
-    g.beginPath()
-    g.arc((k * 137) % CW, 80 + ((k * 61) % 180) + Math.sin(claw.t + k) * 6, 2.4, 0, 7)
+    for (let n = 0; n < 8; n++) {
+      const q = n % 2 ? 2 : 6
+      g.lineTo(px + Math.cos((n * Math.PI) / 4) * q, py + Math.sin((n * Math.PI) / 4) * q)
+    }
     g.fill()
   }
   g.globalAlpha = 1
 
-  g.fillStyle = '#065f46'
-  g.fillRect(0, CH - 34, CW, 34)
-  g.fillStyle = '#10b981'
-  g.fillRect(0, CH - 38, CW, 6)
+  // cream floor with a mint edge
+  g.fillStyle = '#fff7ed'
+  g.beginPath()
+  g.moveTo(0, CH - 30)
+  for (let x = 0; x <= CW; x += 40) g.quadraticCurveTo(x + 20, CH - 40, x + 40, CH - 30)
+  g.lineTo(CW, CH)
+  g.lineTo(0, CH)
+  g.fill()
+  g.fillStyle = '#2dd4bf'
+  g.fillRect(0, CH - 8, CW, 8)
 
   // light bulbs on the top edge
-  g.fillStyle = '#b45309'
+  g.fillStyle = '#e5263f'
   g.fillRect(0, 0, CW, 42)
+  g.fillStyle = '#b5152d'
+  g.fillRect(0, 38, CW, 4)
   const full = jack >= JACKPOT_AT
   const blink = Math.floor(claw.t * (full ? 6 : 3))
   for (const k of [0, 1, 2, 13, 14, 15]) {
     g.beginPath()
     g.arc(20 + k * 40, 21, 8, 0, 7)
-    g.fillStyle = (k + blink) % 2 ? '#fde047' : '#fff7ed'
+    g.fillStyle = (k + blink) % 2 ? '#ffc928' : '#fff'
     g.fill()
   }
   // jackpot sign: one lamp for each right answer
-  g.fillStyle = '#450a0a'
+  g.fillStyle = '#4a1420'
   g.beginPath()
   g.roundRect(126, 3, 388, 36, 12)
   g.fill()
@@ -279,7 +291,7 @@ export function drawMachine(g: CanvasRenderingContext2D, claw: Claw, balls: Ball
   if (claw.phase === 'aim') {
     g.setLineDash([9, 9])
     g.lineWidth = 4
-    g.strokeStyle = aim >= 0 ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.3)'
+    g.strokeStyle = aim >= 0 ? 'rgba(229,38,63,0.7)' : 'rgba(229,38,63,0.25)'
     g.beginPath()
     g.moveTo(claw.x, claw.y + 40)
     g.lineTo(claw.x, aim >= 0 ? SLOTS[aim].y - R - 6 : CH - 40)
@@ -299,21 +311,21 @@ export function drawMachine(g: CanvasRenderingContext2D, claw: Claw, balls: Ball
   }
 
   // rail, cable and claw
-  g.fillStyle = '#94a3b8'
+  g.fillStyle = '#7c8a99'
   g.fillRect(0, RAIL_Y - 6, CW, 12)
   g.fillStyle = '#e2e8f0'
   g.fillRect(0, RAIL_Y - 6, CW, 4)
-  g.fillStyle = '#f59e0b'
+  g.fillStyle = '#ffc928'
   g.beginPath()
   g.roundRect(claw.x - 34, RAIL_Y - 14, 68, 28, 8)
   g.fill()
-  g.fillStyle = '#cbd5e1'
+  g.fillStyle = '#9aa7b4'
   g.fillRect(claw.x - 4, RAIL_Y + 14, 8, claw.y - RAIL_Y - 32)
   const spread = 12 + claw.grip * 24
   g.lineWidth = 9
   g.lineCap = 'round'
   g.lineJoin = 'round'
-  g.strokeStyle = '#f1f5f9'
+  g.strokeStyle = '#a7b4c2'
   for (const s of [-1, 1]) {
     g.beginPath()
     g.moveTo(claw.x + s * 14, claw.y + 4)
@@ -333,7 +345,7 @@ export function drawMachine(g: CanvasRenderingContext2D, claw: Claw, balls: Ball
   if (face.complete && face.naturalWidth) g.drawImage(face, claw.x - 21, claw.y - 23, 42, 42)
 
   // glass shine
-  g.fillStyle = 'rgba(255,255,255,0.07)'
+  g.fillStyle = 'rgba(255,255,255,0.22)'
   g.beginPath()
   g.moveTo(40, 36)
   g.lineTo(130, 36)

@@ -5,6 +5,9 @@ import { FullBox, FullButton, useFullScreen } from '../components/FullBox'
 import { useStudent } from '../context/StudentContext'
 import { CLAW_KEY, DOLLS, JACKPOT_AT, RARE_STREAK, SECRETS, SLIP, TOPICS, answer, dollsFound, fillMachine, openQuestions, readClaw, secretsFound, topicOf, withGold, type Ball, type ClawSave, type Doll, type Secret } from '../games/claw/clawContent'
 import { CH, CW, Claw, drawMachine } from '../games/claw/clawMachine'
+import { dollPic } from '../games/claw/plush'
+
+const dollSrc = (pic: string) => dollPic(pic, fluent)
 import { burstConfetti } from '../lib/confetti'
 import { fluent } from '../lib/fluent'
 import { isMuted, setMuted, sfx } from '../lib/sfx'
@@ -35,13 +38,13 @@ function Reels({ dolls, onStop }: { dolls: Doll[]; onStop: () => void }) {
     if (stopped) onStopRef.current()
   }, [stopped])
   return (
-    <div className="flex justify-center gap-2 rounded-2xl p-2.5" style={{ background: 'linear-gradient(180deg,#f59e0b,#b45309)' }}>
+    <div className="flex justify-center gap-2 rounded-2xl p-2.5" style={{ background: 'linear-gradient(180deg,#ef3b55,#b5152d)' }}>
       {dolls.map((d, i) => {
         const stop = tick >= stopAt(i)
         return (
           <div key={d.pic} className="flex-1 min-w-0 rounded-xl py-3 px-1" style={{ background: '#fffbeb' }}>
-            <img src={fluent(stop ? d.pic : DOLLS[(tick + i * 5) % DOLLS.length].pic)} alt="" className={`w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain ${stop ? 'grow-in' : 'blur-[1px]'}`} />
-            <p className="text-xs font-bold text-[#451a03] mt-1 min-h-8 leading-tight">{stop ? d.name : ''}</p>
+            <img src={dollSrc(stop ? d.pic : DOLLS[(tick + i * 5) % DOLLS.length].pic)} alt="" className={`w-16 h-16 sm:w-20 sm:h-20 mx-auto object-contain ${stop ? 'grow-in' : 'blur-[1px]'}`} />
+            <p className="text-xs font-bold text-[#4a1420] mt-1 min-h-8 leading-tight">{stop ? d.name : ''}</p>
           </div>
         )
       })}
@@ -52,7 +55,7 @@ function Reels({ dolls, onStop }: { dolls: Doll[]; onStop: () => void }) {
 function SecretFound({ doll }: { doll: Secret }) {
   return (
     <div className="flex items-center gap-3 rounded-2xl p-3 text-left" style={{ background: 'linear-gradient(100deg,#4c1d95,#831843)', border: '2px solid #f0abfc' }}>
-      <img src={fluent(doll.pic)} alt="" className="w-20 h-20 shrink-0 float-y" style={{ filter: 'drop-shadow(0 0 12px #f0abfc)' }} />
+      <img src={dollSrc(doll.pic)} alt="" className="w-20 h-20 shrink-0 float-y" style={{ filter: 'drop-shadow(0 0 12px #f0abfc)' }} />
       <div>
         <p className="text-sm font-bold text-[#f5d0fe]">🤫 เจอตัวลับ!</p>
         <p className="font-display text-xl font-bold text-white">{doll.name}</p>
@@ -157,7 +160,7 @@ function BallDialog({ ball, streak, onAnswer, onClose }: { ball: Ball; streak: n
                     {rare ? `✨ ถูก ${RARE_STREAK} ข้อติด! ได้ตัวหายาก` : '🎉 ถูกต้อง! ได้ตุ๊กตา'}
                   </p>
                   <div className="grow-in">
-                    <img src={fluent(done.dolls[0].pic)} alt="" className="w-32 h-32 mx-auto float-y" style={rare ? { filter: 'drop-shadow(0 0 18px #fde047)' } : undefined} />
+                    <img src={dollSrc(done.dolls[0].pic)} alt="" className="w-32 h-32 mx-auto float-y" style={rare ? { filter: 'drop-shadow(0 0 18px #fde047)' } : undefined} />
                   </div>
                   <p className="font-display text-2xl font-bold">{done.dolls[0].name}</p>
                 </>
@@ -205,7 +208,7 @@ function DollShelf({ save }: { save: ClawSave }) {
                 const n = save.dolls[d.pic] ?? 0
                 return (
                   <div key={d.pic} className="relative">
-                    <img src={fluent(d.pic)} alt={n ? d.name : 'ยังไม่ได้ตัวนี้'} className="w-12 h-12 mx-auto" style={n ? undefined : { filter: 'brightness(0) invert(1)', opacity: 0.16 }} />
+                    <img src={dollSrc(d.pic)} alt={n ? d.name : 'ยังไม่ได้ตัวนี้'} className="w-12 h-12 mx-auto" style={n ? undefined : { filter: 'brightness(0) invert(1)', opacity: 0.16 }} />
                     {n > 1 && (
                       <span className="absolute right-0 top-0 rounded-full px-1.5 text-[11px] font-bold" style={{ background: GOLD, color: '#1f2937' }}>
                         ×{n}
@@ -229,7 +232,7 @@ function DollShelf({ save }: { save: ClawSave }) {
             return (
               <div key={d.pic} className="flex items-center gap-2.5 rounded-lg p-2" style={{ background: 'rgba(0,0,0,0.28)' }}>
                 {found ? (
-                  <img src={fluent(d.pic)} alt="" className="w-12 h-12 shrink-0" />
+                  <img src={dollSrc(d.pic)} alt="" className="w-12 h-12 shrink-0" />
                 ) : (
                   <span className="w-12 h-12 shrink-0 rounded-full flex items-center justify-center font-display text-2xl font-bold text-[#f0abfc]" style={{ background: 'rgba(240,171,252,0.14)', border: '2px dashed #a855f7' }}>
                     ?
@@ -416,7 +419,7 @@ export default function ClawReview() {
       onPointerLeave={() => push(0)}
       onContextMenu={(e) => e.preventDefault()}
       className="rounded-2xl min-h-14 text-2xl font-bold select-none disabled:opacity-50"
-      style={{ background: '#0f766e', border: '3px solid #5eead4', touchAction: 'none' }}
+      style={{ background: '#19b3b8', border: '3px solid #fff', color: '#fff', touchAction: 'none' }}
     >
       {text}
     </button>
@@ -445,7 +448,7 @@ export default function ClawReview() {
 
         {!ready && (
           <div className="rounded-2xl p-6 text-center space-y-3" style={{ background: 'var(--color-surface)', border: `2px solid ${GOLD}` }}>
-            <img src={fluent('teddy_bear')} alt="" className="w-24 h-24 mx-auto float-y" />
+            <img src={dollSrc('teddy_bear')} alt="" className="w-24 h-24 mx-auto float-y" />
             <p className="font-display text-lg font-semibold">ตู้คีบยังไม่มีตุ๊กตา</p>
             <p className="text-sm">ผ่านภารกิจ M01 ก่อน แล้วคำถามจากเรื่องที่เรียนจะมาอยู่ในตู้นี้</p>
             <button onClick={() => navigate('/world')} className="btn-primary rounded-xl px-6 py-3 font-display font-semibold">
@@ -458,10 +461,10 @@ export default function ClawReview() {
           <FullBox
             fs={fs}
             ratio={CW / CH}
-            background="linear-gradient(180deg,#f59e0b,#b45309)"
+            background="linear-gradient(180deg,#ef3b55,#b5152d)"
             className="claw-box rounded-3xl p-2.5 space-y-2.5"
             top={
-                <div className="flex items-center justify-between gap-2 px-1.5 text-sm font-bold text-[#1f2937]">
+                <div className="flex items-center justify-between gap-2 px-1.5 text-sm font-bold text-white">
                   <span>เหลือ {left} ตัว</span>
                   <span aria-label={`ถูกติดกัน ${streak % RARE_STREAK} จาก ${RARE_STREAK}`}>
                     หายาก {'⭐'.repeat(streak % RARE_STREAK)}
@@ -473,7 +476,7 @@ export default function ClawReview() {
               <>
                 <div className="grid grid-cols-[1fr_2fr_1fr] gap-2">
                   {arrow(-1, '◀', 'เลื่อนซ้าย')}
-                  <button onClick={grab} disabled={locked} className="rounded-2xl min-h-14 font-display text-2xl font-bold text-white select-none active:translate-y-0.5 disabled:opacity-70" style={{ background: 'linear-gradient(180deg,#f43f5e,#be123c)', border: '3px solid #fecdd3' }}>
+                  <button onClick={grab} disabled={locked} className="rounded-2xl min-h-14 font-display text-2xl font-bold text-[#4a1420] select-none active:translate-y-0.5 disabled:opacity-70" style={{ background: 'linear-gradient(180deg,#ffd54a,#f5a623)', border: '3px solid #fff', boxShadow: '0 4px 0 #b5152d' }}>
                     คีบ!
                   </button>
                   {arrow(1, '▶', 'เลื่อนขวา')}

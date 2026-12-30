@@ -149,7 +149,7 @@ body {
 .grow-in { transform-box: fill-box; transform-origin: 50% 100%; animation: grow-in .6s cubic-bezier(.2,.9,.3,1.3) both; }
 
 /* claw machine in the page (FullBox sets its own colour on a full screen) */
-.claw-box { background: linear-gradient(180deg, #f59e0b, #b45309); }
+.claw-box { background: linear-gradient(180deg, #ef3b55, #b5152d); box-shadow: inset 0 0 0 3px rgba(255,255,255,0.35); }
 
 /* a phone lying down is low: what stands above and below the game moves to its side */
 @media (orientation: landscape) and (max-height: 500px) {
